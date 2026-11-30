@@ -21,10 +21,10 @@
         <el-menu-item
           v-for="item in menuList"
           :key="item.path"
-          :index="'/' + item.path"
+          :index="item.path"
         >
-          <el-icon><component :is="item.meta?.icon as string" /></el-icon>
-          <template #title>{{ item.meta?.title }}</template>
+          <el-icon><component :is="item.icon" /></el-icon>
+          <template #title>{{ item.title }}</template>
         </el-menu-item>
       </el-menu>
     </aside>
@@ -79,7 +79,6 @@
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { routes } from '@/router'
 import { canAccessPath, getLandingPath } from '@/utils/permission'
 import { userSession, clearSession } from '@/store/user'
 import {
@@ -116,17 +115,13 @@ const roleNameMap: Record<string, string> = {
 }
 
 // 菜单只按服务器实际授权过滤
-const menuList = computed(() => {
-  const layoutRoute = routes.find((r) => r.path === '/')
-  if (!layoutRoute || !layoutRoute.children) return []
-
-  return layoutRoute.children.filter(item => !item.meta?.hidden && canAccessPath('/' + item.path))
-})
+const menuList = computed(() => userSession.menus.filter(item => item.showInSidebar))
 
 // 当前激活菜单
 const activeMenu = computed(() => route.path)
 // 当前路由标题
-const currentRouteTitle = computed(() => (route.meta.title as string) || '工作台')
+const currentRouteTitle = computed(() => userSession.menus.find(menu => menu.path === route.path)?.title
+  || (route.meta.title as string) || '工作台')
 
 // 下拉菜单命令处理
 const handleCommand = (command: string) => {

@@ -29,7 +29,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
-import { canAccessPath } from '@/utils/permission'
+import { userSession } from '@/store/user'
 
 const route = useRoute()
 const isCollapse = ref(false)
@@ -47,16 +47,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('toggle-sidebar', handleToggle)
 })
 
-const menuItems = [
-  { path: '/dashboard', title: '统计看板', icon: 'HomeFilled' },
-  { path: '/resume', title: '简历中心', icon: 'Document' },
-  { path: '/job', title: '岗位推荐', icon: 'Briefcase' },
-  { path: '/interview', title: '面试辅导', icon: 'ChatLineRound' },
-  { path: '/practice', title: '实习实践', icon: 'OfficeBuilding' },
-  { path: '/policy', title: '就业政策', icon: 'Reading' }
-]
-
-const menuList = computed(() => menuItems.filter(item => canAccessPath(item.path)))
+const menuList = computed(() => userSession.menus.filter(item => item.showInSidebar))
 const activeMenu = computed(() => route.path)
 </script>
 

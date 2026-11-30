@@ -208,7 +208,9 @@ const openAssignDialog = async (role: RoleVO) => {
     currentRole.value = latestRole
     const businessRole = ['ROLE_STUDENT', 'ROLE_ADMIN'].includes(latestRole.roleCode.toUpperCase())
     const managementPermissions = ['sys:role:assign', 'sys:data-scope:assign']
-    permissionList.value = list.filter(item => !businessRole || !managementPermissions.includes(item.code))
+    const permissionAdmin = latestRole.roleCode.toUpperCase() === 'ROLE_PERMISSION_ADMIN'
+    permissionList.value = list.filter(item =>
+      item.code === 'sys:log:view' ? permissionAdmin : !businessRole || !managementPermissions.includes(item.code))
     const availableCodes = new Set(permissionList.value.map(item => item.code))
     await nextTick()
     if (requestId !== permissionRequestId || !dialogVisible.value) return

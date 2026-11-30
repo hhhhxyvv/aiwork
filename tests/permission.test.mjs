@@ -37,7 +37,7 @@ function harness({ failPermissions = false, failSave = false, sessionPermissions
   const storage = new Map([['token', 'test-token']])
   const context = vm.createContext({
     console, setTimeout, clearTimeout, Event, AbortSignal,
-    fetch: async () => ({ok:true,status:200,json:async()=>({code:200,data:{roles:["ROLE_PERMISSION_ADMIN"],permissions:sessionPermissions,userInfo:{}}})}),
+    fetch: async () => ({ok:true,status:200,json:async()=>({code:200,data:{roles:["ROLE_PERMISSION_ADMIN"],permissions:sessionPermissions,menus:[],userInfo:{}}})}),
     localStorage: {
       getItem: (key) => storage.get(key) ?? null,
       setItem: (key, value) => storage.set(key, value),

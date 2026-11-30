@@ -8,6 +8,17 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const require = createRequire(import.meta.url)
 const ts = require('typescript')
 const vue = require('vue')
+const fixturePaths = {
+  'sys:role:assign': '/role',
+  'job:post:publish': '/job',
+  'student:resume:edit': '/resume',
+  'student:archive:remind': '/resume',
+  'interview:coaching:record': '/interview'
+}
+function mockMenus(permissions) {
+  return [...new Set(permissions.map(code => fixturePaths[code]).filter(Boolean))]
+    .map(path => ({path, title:path, icon:'Document', showInSidebar:true}))
+}
 function harness() {
   const storage = new Map([['token','test'],['role','admin'],['permissions','["system:manage"]']])
   const events = new EventTarget()
@@ -17,7 +28,7 @@ function harness() {
   const context = vm.createContext({ console, setTimeout, clearTimeout, Event, CustomEvent, AbortSignal,
     window: events, document: { visibilityState:'visible',addEventListener(){} },
     localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},
-    fetch:async (url,config)=>{calls.push({url,config});if(transport.fail)throw Error('offline');if(transport.wait)await transport.wait;return {ok:true,status:200,json:async()=>({code:200,data:transport.data})}}
+    fetch:async (url,config)=>{calls.push({url,config});if(transport.fail)throw Error('offline');if(transport.wait)await transport.wait;return {ok:true,status:200,json:async()=>({code:200,data:{...transport.data, menus:transport.data.menus ?? mockMenus(transport.data.permissions)}})}}
   })
   const modules = new Map()
   function load(path) {
@@ -170,7 +181,7 @@ test('an account with multiple functional permissions renders all independent fe
   const {parse,compileScript}=require('@vue/compiler-sfc')
   for(const [page,classes] of [['resume',['hr-resume-view','counselor-resume-view','student-resume-view']],['job',['role-box']],['interview',['role-box']],['dashboard',['role-section']]]) {
     const h=harness();const session=h.load('store/user'), permission=h.load('utils/permission')
-    session.userSession.permissions=Object.values(permission.pagePermissions).flat()
+    session.userSession.permissions=['student:profile:view', 'student:resume:edit', 'student:list:view', 'student:warning:view', 'resume:candidate:view', 'job:post:audit', 'job:post:publish', 'job:post:view', 'interview:question:manage', 'interview:practice:use', 'interview:stats:view', 'interview:candidate:view', 'internship:apply:audit', 'stat:dashboard:view']
     const raw=readFileSync(root+'src/views/'+page+'/index.vue','utf8')
     const source=compileScript(parse(raw).descriptor,{id:'multi-'+page,inlineTemplate:true}).content
     const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
@@ -231,4 +242,15 @@ test('reloading the root with an existing token leaves the temporary pending des
   const h=harness(),r=h.loadRouter()
   h.transport.data.permissions=['sys:role:assign']
   assert.equal(await r.guard({path:'/pending-authorization',meta:{requiresAuth:true}}),'/role')
+})
+
+test('route access uses server menus independently of button permission codes', async () => {
+  const h = harness()
+  const session = h.load('store/user')
+  const permission = h.load('utils/permission')
+  h.transport.data.permissions = ['stat:dashboard:view']
+  h.transport.data.menus = [{ path: '/job', title: '岗位推荐', icon: 'Briefcase', showInSidebar: true }]
+  await session.refreshSession()
+  assert.equal(permission.canAccessPath('/dashboard'), false)
+  assert.equal(permission.canAccessPath('/job'), true)
 })

@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import Layout from '@/layout/index.vue'
-import { canAccessPath, getLandingPath, pagePermissions } from '@/utils/permission'
+import { canAccessPath, getLandingPath } from '@/utils/permission'
 import { refreshSession, userSession, clearSession } from '@/store/user'
 
 // 路由记录
@@ -118,6 +118,12 @@ export const routes: RouteRecordRaw[] = [
           requiresAuth: true,
         }
       },
+      {
+        path: 'logs',
+        name: 'LogCenter',
+        component: () => import('@/views/logs/index.vue'),
+        meta: { title: '日志中心', icon: 'Document', requiresAuth: true }
+      },
       // ====== 新增：角色权限配置（RBAC 动态授权，按功能权限显示） ======
       {
         path: 'role',
@@ -158,7 +164,7 @@ router.beforeEach(async (to) => {
     if (!localStorage.getItem('token')) return to.path === '/login' ? true : { path: '/login' }
     if (to.path === '/login') return getLandingPath()
     if (to.path === '/pending-authorization' && getLandingPath() !== to.path) return getLandingPath()
-    if (pagePermissions[to.path] && !canAccessPath(to.path)) return getLandingPath()
+    if (to.meta.requiresAuth && !canAccessPath(to.path)) return getLandingPath()
   }
 })
 
@@ -167,13 +173,13 @@ async function syncCurrentAccess() {
   await refreshSession()
   const current = router.currentRoute.value
   if (current.meta.requiresAuth && !localStorage.getItem('token')) { await router.replace('/login'); return }
-  if (current.meta.requiresAuth && pagePermissions[current.path] && !canAccessPath(current.path)) await router.replace(getLandingPath())
+  if (current.meta.requiresAuth && !canAccessPath(current.path)) await router.replace(getLandingPath())
   else if (current.path === '/pending-authorization' && userSession.ready && getLandingPath() !== current.path) await router.replace(getLandingPath())
 }
 window.addEventListener('focus', () => { if (localStorage.getItem('token')) void syncCurrentAccess() })
 window.addEventListener('session-refreshed', () => {
   const current = router.currentRoute.value
-  if (current.meta.requiresAuth && pagePermissions[current.path] && !canAccessPath(current.path)) void router.replace(getLandingPath())
+  if (current.meta.requiresAuth && !canAccessPath(current.path)) void router.replace(getLandingPath())
 })
 window.addEventListener('storage', (event) => { if (event.key === 'token') { clearSession(false); void syncCurrentAccess() } })
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && localStorage.getItem('token')) void syncCurrentAccess() })
