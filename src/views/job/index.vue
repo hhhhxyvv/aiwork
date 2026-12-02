@@ -1,6 +1,7 @@
 <template>
   <div class="job-container">
-    <el-alert title="本页岗位、审核、发布、推送及投递操作均为本地演示，未写入业务数据库。" type="info" :closable="false" />
+    <el-alert v-if="hasAnyPermission(['job:post:audit','job:post:publish','job:post:edit','job:recommend:push'])"
+              title="岗位发布、审核和班级推送为本地演示。" type="info" :closable="false" />
     <!-- ================= 1. 院系管理员视角：入校企业准入与安全风控审核 ================= -->
     <div v-if="hasPermission('job:post:audit')" class="role-box">
       <el-row :gutter="16" class="stat-cards">
@@ -134,7 +135,28 @@
     </div>
 
     <!-- ================= 3. 辅导员/学生 视角：岗位大厅与内推 ================= -->
-    <div v-if="hasAnyPermission(['job:post:view','job:apply:submit','job:recommend:push'])" class="role-box">
+    <div v-if="canBrowse" class="role-box">
+      <el-card shadow="hover">
+        <span class="section-title">校园招聘与实习岗位大厅</span>
+        <el-alert v-if="jobsFailed" title="岗位加载失败" type="error" :closable="false">
+          <el-button link type="primary" @click="loadStudentJobs">重试</el-button>
+        </el-alert>
+        <el-table v-loading="jobsLoading" :data="studentJobs" stripe class="mt-4" row-key="id">
+          <el-table-column prop="jobTitle" label="岗位名称" min-width="160" />
+          <el-table-column prop="industryType" label="行业" min-width="100" />
+          <el-table-column prop="city" label="工作地点" min-width="100" />
+          <el-table-column label="操作" width="120">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="jobDetail?.open(row)">查看详情</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-pagination v-if="jobTotal > 10" v-model:current-page="jobPage" :page-size="10"
+                       :total="jobTotal" layout="prev, pager, next" class="mt-4" />
+      </el-card>
+      <StudentJobDetail ref="jobDetail" />
+    </div>
+    <div v-if="hasPermission('job:recommend:push')" class="role-box">
       <el-card shadow="hover">
         <div class="header-flex">
           <span class="section-title">校园招聘与实习岗位大厅</span>
@@ -150,7 +172,6 @@
           <el-table-column label="操作" width="160" align="center">
             <template #default="{ row }">
               <el-button v-if="hasPermission('job:recommend:push')" link type="primary" @click="pushToClass(row)">一键推给全班</el-button>
-              <el-button v-permission="'job:apply:submit'" link type="primary" @click="applyJob(row)">投递简历</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -162,8 +183,39 @@
 <script setup lang="ts">
 import { hasPermission, hasAnyPermission } from '@/utils/permission'
 
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { getStudentJobs, type StudentJob } from '@/api/jobRecommendations'
+import StudentJobDetail from './StudentJobDetail.vue'
+
+const canBrowse = computed(() => hasPermission('job:post:view'))
+const studentJobs = ref<StudentJob[]>([])
+const jobDetail = ref<InstanceType<typeof StudentJobDetail>>()
+const jobPage = ref(1)
+const jobTotal = ref(0)
+const jobsLoading = ref(false)
+const jobsFailed = ref(false)
+let loadSequence = 0
+
+async function loadStudentJobs() {
+  const sequence = ++loadSequence
+  jobsLoading.value = true
+  jobsFailed.value = false
+  try {
+    const page = await getStudentJobs(jobPage.value)
+    if (sequence !== loadSequence) return
+    studentJobs.value = page.records
+    jobTotal.value = page.total
+  } catch {
+    if (sequence === loadSequence) jobsFailed.value = true
+  } finally {
+    if (sequence === loadSequence) jobsLoading.value = false
+  }
+}
+
+watch([canBrowse, jobPage], ([allowed]) => {
+  if (allowed) void loadStudentJobs()
+}, { immediate: true })
 
 
 // 1. 管理员数据（薪资字段对齐新契约：minSalary / maxSalary 元/月）
@@ -213,7 +265,6 @@ const publicJobList = ref([
   { company: '腾讯科技', jobTitle: '全栈开发工程师', minSalary: 15000, maxSalary: 20000, location: '深圳' }
 ])
 const pushToClass = (row: any) => ElMessage.success(`已将“${row.company} - ${row.jobTitle}”定向推送给全班！`)
-const applyJob = (row: any) => ElMessage.success(`已向 ${row.company} 的「${row.jobTitle}」岗位投递简历！`)
 </script>
 
 <style scoped>

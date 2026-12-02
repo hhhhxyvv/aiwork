@@ -134,7 +134,7 @@ test('business templates never use a role name as an authorization condition',()
 })
 test('business pages do not issue an unauthorized list request on mounting',async(t)=>{
   const {parse,compileScript}=require('@vue/compiler-sfc')
-  for (const page of ['resume','dashboard','storage']) {
+  for (const page of ['resume','dashboard','storage','job']) {
     const h=harness();const session=h.load('store/user');const permission=h.load('utils/permission')
     const calls=[]
     const source=compileScript(parse(readFileSync(root+'src/views/'+page+'/index.vue','utf8')).descriptor,{id:'guarded-'+page}).content
@@ -146,6 +146,7 @@ test('business pages do not issue an unauthorized list request on mounting',asyn
       if(name==='@/utils/permission')return permission
       if(name==='element-plus')return {ElMessage:{error(){},warning(){},success(){}}}
       if(name==='@element-plus/icons-vue')return {}
+      if(name==='@/views/job/StudentRecommendations.vue'||name==='./StudentJobDetail.vue')return {__esModule:true,default:{render:()=>null}}
       if(name.startsWith('@/api/'))return new Proxy({}, {get:(_,key)=>async()=>{calls.push(key);return []}})
       throw Error(name)
     },mod,mod.exports)
@@ -192,6 +193,8 @@ test('an account with multiple functional permissions renders all independent fe
       if(name==='@/utils/permission')return permission
       if(name==='element-plus')return {ElMessage:{error(){},success(){}}}
       if(name==='@element-plus/icons-vue')return {}
+      if(name==='@/views/job/StudentRecommendations.vue'||name==='./StudentJobDetail.vue')return {__esModule:true,default:{render:()=>null}}
+      if(name==='@/api/jobRecommendations')return {getStudentJobs:async()=>({records:[], total:0})}
       if(name.startsWith('@/api/'))return new Proxy({}, {get:()=>async()=>null})
       throw Error(name)
     },mod,mod.exports)
@@ -199,6 +202,7 @@ test('an account with multiple functional permissions renders all independent fe
     const renderer=vue.createRenderer({patchProp(el,key,old,value){if(key==='class')seen.push(value)},insert(){},remove(){},setText(){},setElementText(){},createElement:()=>({style:{display:''}}),createText:()=>({}),createComment:()=>({}),parentNode:()=>null,nextSibling:()=>null})
     const app=renderer.createApp(mod.exports.default)
     app.directive('permission',permission.vPermission)
+    app.directive('loading',()=>{})
     for(const tag of new Set(raw.match(/el-[a-z-]+/g)))app.component(tag,{render:()=>null})
     app.mount({})
     for(const name of classes)assert.ok(seen.includes(name),page+' must render '+name)

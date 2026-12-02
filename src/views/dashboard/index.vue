@@ -1,6 +1,6 @@
 <template>
   <div class="dashboard-page">
-    <el-alert title="仅就业数据统计卡读取业务接口；其余指标、列表和快捷操作均为本地演示。" type="info" :closable="false" />
+    <el-alert title="就业数据统计和推荐岗位读取业务接口，其他工作台示例使用演示数据。" type="info" :closable="false" />
     <!-- 顶部欢迎栏与身份标识 -->
     <div class="welcome-banner">
       <div class="user-info">
@@ -15,6 +15,7 @@
       </div>
     </div>
 
+    <StudentRecommendations v-if="hasPermission('job:post:view')" class="content-card" />
     <!-- 1. 学生视角工作台 -->
     <div v-if="hasPermission('student:profile:view')" class="role-section">
       <!-- 核心指标 -->
@@ -369,6 +370,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { createStatSnapshotTask, getDashboardStats, getStatSnapshotTask, type StatSnapshotTask } from '@/api/stat'
 import { hasPermission } from '@/utils/permission'
 import { userSession } from '@/store/user'
+import StudentRecommendations from '@/views/job/StudentRecommendations.vue'
 import type { DashboardStats } from '@/api/types'
 
 const currentRole = computed(() => (userSession.roles[0] || '').replace(/^ROLE_/i,'').toLowerCase())

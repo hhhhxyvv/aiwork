@@ -66,6 +66,7 @@ request.interceptors.response.use(
     return Promise.reject(new Error(res.message || '请求失败'))
   },
   (error) => {
+    if (axios.isCancel(error)) return Promise.reject(error)
     // 处理 HTTP 状态码为 401 的情况（后端直接返回 HTTP 401 而非 JSON 401）
     if (error.response && error.response.status === 401) {
       ElMessage.error('登录已失效，请重新登录')
