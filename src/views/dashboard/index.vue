@@ -288,6 +288,7 @@
             <el-tag :type="statsReady ? 'success' : 'info'">{{ statsReady ? '接口数据' : '数据未加载' }}</el-tag>
           </div>
         </template>
+        //页面按钮
         <div v-if="hasPermission('stat:snapshot:create')" class="snapshot-task">
           <el-button type="primary" :loading="snapshotSubmitting"
                      :disabled="snapshotTask?.status === 'QUEUED'" @click="submitSnapshot">
@@ -457,13 +458,18 @@ const snapshotSubmitting = ref(false)
 const snapshotPollFailed = ref(false)
 let snapshotTimer: ReturnType<typeof setTimeout> | undefined
 let dashboardClosed = false
+let snapshotRequestId: string | undefined
+let snapshotAcceptedAt = 0
 
 async function submitSnapshot() {
   if (!hasPermission('stat:dashboard:view') || !hasPermission('stat:snapshot:create')
       || snapshotSubmitting.value || snapshotTask.value?.status === 'QUEUED') return
   snapshotSubmitting.value = true
   try {
-    snapshotTask.value = await createStatSnapshotTask()
+    snapshotRequestId ??= crypto.randomUUID()
+    snapshotTask.value = await createStatSnapshotTask(snapshotRequestId)
+    snapshotRequestId = undefined
+    snapshotAcceptedAt = Date.now()
     void pollSnapshot()
   } catch {
     // 请求拦截器显示提交失败原因。
@@ -478,8 +484,14 @@ async function pollSnapshot() {
       || !hasPermission('stat:dashboard:view') || !hasPermission('stat:snapshot:create')) return
   snapshotPollFailed.value = false
   try {
-    snapshotTask.value = await getStatSnapshotTask(task.id)
-    if (!dashboardClosed && snapshotTask.value.status === 'QUEUED') {
+    const status = await getStatSnapshotTask(task.id)
+    if (dashboardClosed) return
+    if (status) snapshotTask.value = status
+    else if (Date.now() - snapshotAcceptedAt >= 30_000) {
+      snapshotPollFailed.value = true
+      return
+    }
+    if (!dashboardClosed && snapshotTask.value?.status === 'QUEUED') {
       snapshotTimer = setTimeout(pollSnapshot, 2000)
     }
   } catch {

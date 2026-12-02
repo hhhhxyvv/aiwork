@@ -8,6 +8,12 @@ function refreshAfterForbidden() {
   void refreshSession(true).finally(() => window.dispatchEvent(new Event('session-refreshed')))
 }
 
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    allowMissingSnapshot?: boolean
+  }
+}
+
 // 后端统一响应结构
 interface ApiResponse<T = unknown> {
   code: number
@@ -61,6 +67,8 @@ request.interceptors.response.use(
 
     if (res.code === 403) refreshAfterForbidden()
 
+    if (res.code === 404 && response.config.allowMissingSnapshot) return undefined
+
     // 其他业务异常：统一弹窗提醒
     ElMessage.error(res.message || '请求失败')
     return Promise.reject(new Error(res.message || '请求失败'))
@@ -80,7 +88,7 @@ request.interceptors.response.use(
       // HTTP 403：已登录但无权限（后端 RBAC 拦截）——只提示后端返回的无权限信息，严禁跳转登录页
       ElMessage.error(error.response.data?.message || '没有操作权限，请联系管理员')
     } else {
-      ElMessage.error(error.message || '网络连接异常')
+      ElMessage.error(error.response?.data?.message || error.message || '网络连接异常')
     }
     return Promise.reject(error)
   }

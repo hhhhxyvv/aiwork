@@ -144,6 +144,8 @@ test('business pages do not issue an unauthorized list request on mounting',asyn
       if(name==='vue')return vue
       if(name==='@/store/user')return session
       if(name==='@/utils/permission')return permission
+      if(name==='vue-router')return {useRouter:()=>({push:async()=>{}})}
+      if(name==='@/utils/request')return {get:async()=>({records:[],total:0})}
       if(name==='element-plus')return {ElMessage:{error(){},warning(){},success(){}}}
       if(name==='@element-plus/icons-vue')return {}
       if(name==='@/views/job/StudentRecommendations.vue'||name==='./StudentJobDetail.vue')return {__esModule:true,default:{render:()=>null}}
@@ -191,6 +193,8 @@ test('an account with multiple functional permissions renders all independent fe
       if(name==='vue')return vue
       if(name==='@/store/user')return session
       if(name==='@/utils/permission')return permission
+      if(name==='vue-router')return {useRouter:()=>({push:async()=>{}})}
+      if(name==='@/utils/request')return {get:async()=>({records:[],total:0})}
       if(name==='element-plus')return {ElMessage:{error(){},success(){}}}
       if(name==='@element-plus/icons-vue')return {}
       if(name==='@/views/job/StudentRecommendations.vue'||name==='./StudentJobDetail.vue')return {__esModule:true,default:{render:()=>null}}

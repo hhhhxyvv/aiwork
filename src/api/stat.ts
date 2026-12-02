@@ -104,10 +104,15 @@ export interface StatSnapshotTask {
   status: 'QUEUED' | 'COMPLETED' | 'FAILED'
 }
 
-export function createStatSnapshotTask() {
-  return request.post('/stat/snapshot-tasks') as unknown as Promise<StatSnapshotTask>
+//定义创建任务的请求方法
+export function createStatSnapshotTask(requestId: string) {
+  return request.post('/stat/snapshot-tasks', undefined, {
+    headers: { 'Idempotency-Key': requestId }
+  }) as unknown as Promise<StatSnapshotTask>
 }
 
 export function getStatSnapshotTask(id: string) {
-  return request.get(`/stat/snapshot-tasks/${encodeURIComponent(id)}`) as unknown as Promise<StatSnapshotTask>
+  return request.get(`/stat/snapshot-tasks/${encodeURIComponent(id)}`, {
+    allowMissingSnapshot: true
+  }) as unknown as Promise<StatSnapshotTask | undefined>
 }

@@ -17,10 +17,14 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { hasPermission } from '@/utils/permission'
+import { canAccessPath, hasPermission } from '@/utils/permission'
 import { recordJobView, submitJobApplication, type StudentJob } from '@/api/jobRecommendations'
 
+import { listApplications, openChat } from '@/api/chat'
+
+const router = useRouter()
 const emit = defineEmits<{ applied: [] }>()
 const job = ref<StudentJob>()
 const visible = ref(false)
@@ -39,10 +43,24 @@ async function apply() {
   if (!job.value || applying.value) return
   applying.value = true
   try {
-    await submitJobApplication(job.value.id)
-    ElMessage.success('简历已投递')
+    const jobId = job.value.id
+    const canOpenChat = canAccessPath('/chat') && hasPermission('chat:view')
+    let application = canOpenChat
+      ? (await listApplications()).find(item => item.jobId === jobId)
+      : undefined
+    if (!application) {
+      await submitJobApplication(jobId)
+      ElMessage.success('简历已投递')
+      emit('applied')
+      if (canOpenChat) {
+        application = (await listApplications()).find(item => item.jobId === jobId)
+      }
+    }
     visible.value = false
-    emit('applied')
+    if (application?.publisherRole === 'HR') {
+      const conversation = await openChat(application.applicationId)
+      await router.push({ path: '/chat', query: { conversation: conversation.id } })
+    }
   } catch {
     // The request interceptor reports business errors.
   } finally {
