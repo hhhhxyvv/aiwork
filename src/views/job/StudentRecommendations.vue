@@ -39,6 +39,8 @@ const failed = ref(false)
 const enabled = ref(false)
 let activeRequest: AbortController | undefined
 let retry: ReturnType<typeof setTimeout> | undefined
+let pollingEvent: string | undefined
+let delay = 750
 
 async function refresh() {
   clearTimeout(retry)
@@ -46,6 +48,10 @@ async function refresh() {
   const controller = new AbortController()
   activeRequest = controller
   const eventId = pendingRecommendationEvents.value[0]
+  if (eventId !== pollingEvent) {
+    pollingEvent = eventId
+    delay = 750
+  }
   try {
     const result = await getStudentRecommendations(eventId, controller.signal)
     if (controller.signal.aborted) return
@@ -55,7 +61,8 @@ async function refresh() {
     if (eventId && result.processed) {
       finishRecommendationEvent(eventId)
     } else if (eventId) {
-      retry = setTimeout(refresh, 1500)
+      retry = setTimeout(refresh, delay)
+      delay = Math.min(delay * 2, 8000)
     }
   } catch {
     if (!controller.signal.aborted) failed.value = true
