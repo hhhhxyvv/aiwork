@@ -192,6 +192,15 @@
       width="min(720px,95vw)"
     >
       <pre class="resume-content">{{ resume.content || "暂无可展示内容" }}</pre>
+      <template #footer>
+        <el-button
+          v-if="resume.attachmentName && canDownloadResume"
+          type="primary"
+          :loading="downloadingResume"
+          @click="downloadResumeAttachment"
+        >下载原件 · {{ resume.attachmentName }}</el-button>
+        <span v-else-if="!resume.attachmentName" class="muted">这次投递没有可下载的简历原件</span>
+      </template>
     </el-dialog>
   </div>
 </template>
@@ -224,6 +233,7 @@ import {
   getSetting,
   saveSetting,
   getChatResume,
+  downloadChatResume,
   type Message,
   type Application,
 } from "@/api/chat";
@@ -249,6 +259,10 @@ const userId = computed(() => Number(userSession.userInfo.id)),
     current.value?.conversation.studentUserId === userId.value
       ? hasPermission("student:profile:view")
       : hasPermission("resume:candidate:view"),
+  ),
+  canDownloadResume = computed(() =>
+    canReadResume.value && (current.value?.conversation.studentUserId !== userId.value
+      || hasPermission("student:resume:download")),
   );
 const pending = ref<{
   id: string;
@@ -268,7 +282,8 @@ const settingVisible = ref(false),
   savingSetting = ref(false),
   setting = ref({ enabled: false, content: "" }),
   resumeVisible = ref(false),
-  resume = ref({ title: "投递简历", content: "" });
+  downloadingResume = ref(false),
+  resume = ref({ conversationId: 0, title: "投递简历", content: "", attachmentName: null as string | null });
 const formatTime = (s: string) =>
   new Date(s).toLocaleString("zh-CN", {
     month: "2-digit",
@@ -450,10 +465,40 @@ async function saveSettings() {
   }
 }
 async function showResume() {
+  const conversationId = selected.value;
+  const account = userId.value;
   try {
-    resume.value = await getChatResume(selected.value);
+    const details = await getChatResume(conversationId);
+    if (stopped || selected.value !== conversationId || userId.value !== account) return;
+    resume.value = { ...details, conversationId };
     resumeVisible.value = true;
   } catch {}
+}
+
+async function downloadResumeAttachment() {
+  const { conversationId, attachmentName } = resume.value;
+  if (!attachmentName || downloadingResume.value) return;
+  const account = userId.value;
+  downloadingResume.value = true;
+  try {
+    const blob = await downloadChatResume(conversationId);
+    if (stopped || userId.value !== account || !resumeVisible.value
+      || resume.value.conversationId !== conversationId) return;
+    if (blob.type.startsWith("application/json")) {
+      ElMessage.error("无法下载该简历原件");
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = attachmentName;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch {
+    // 请求拦截器已提示下载失败。
+  } finally {
+    downloadingResume.value = false;
+  }
 }
 const onScroll = () => {
     void readVisible().catch(() => {});

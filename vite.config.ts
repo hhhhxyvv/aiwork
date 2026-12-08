@@ -21,7 +21,15 @@ export default defineConfig({
       '/api': {
         target: process.env.EMPLOYMENT_API_PROXY_TARGET || 'http://localhost:8888',
         changeOrigin: true,
-        ws: true
+        ws: true,
+        configure(proxy) {
+          proxy.on('proxyReq', (outgoing, incoming) => {
+            // Start the chain at the socket peer and discard any client-supplied forwarding value.
+            const address = incoming.socket.remoteAddress
+            if (address) outgoing.setHeader('X-Forwarded-For', address)
+            else outgoing.removeHeader('X-Forwarded-For')
+          })
+        }
         // 注意：这里坚决不要加 rewrite，原样把 /api 传递给后端（8888 为 Nginx 负载均衡网关，转发至 8081/8082 Tomcat 集群）
       }
     }

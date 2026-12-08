@@ -112,7 +112,7 @@
             <div class="upload-text">
               {{ uploading ? '正在上传解析中...' : '点击或拖拽上传简历文件（Word .doc/.docx、PDF，20MB 以内）' }}
             </div>
-            <div class="upload-sub">从本地电脑选择简历文件上传，系统保存原件并自动解析内容填入下方编辑框</div>
+            <div class="upload-sub">上传后会提取正文。投递岗位时会关联当前原件，招聘方可下载。</div>
           </el-upload>
 
           <!-- 已上传原件信息条 -->

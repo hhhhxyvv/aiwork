@@ -78,6 +78,11 @@ export const getChatResume = (id: number) =>
   request.get(`/chat/conversations/${id}/resume`) as unknown as Promise<{
     title: string;
     content: string;
+    attachmentName: string | null;
   }>;
+export const downloadChatResume = (id: number) =>
+  request.get<unknown, Blob>(`/chat/conversations/${id}/resume/file`, {
+    responseType: "blob",
+  });
 export const getChatTicket = () =>
   request.post("/chat/ticket") as unknown as Promise<{ ticket: string }>;

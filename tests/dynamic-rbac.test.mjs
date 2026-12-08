@@ -199,6 +199,10 @@ test('an account with multiple functional permissions renders all independent fe
       if(name==='@element-plus/icons-vue')return {}
       if(name==='@/views/job/StudentRecommendations.vue'||name==='./StudentJobDetail.vue')return {__esModule:true,default:{render:()=>null}}
       if(name==='@/api/jobRecommendations')return {getStudentJobs:async()=>({records:[], total:0})}
+      if(name==='@/api/jobWorkflow')return {
+        getOwnJobs:async()=>({records:[], total:0}),
+        getPendingJobs:async()=>({records:[], total:0})
+      }
       if(name.startsWith('@/api/'))return new Proxy({}, {get:()=>async()=>null})
       throw Error(name)
     },mod,mod.exports)

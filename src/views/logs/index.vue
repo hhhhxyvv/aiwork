@@ -61,6 +61,12 @@
             </el-tag>
           </template>
         </el-table-column>
+        <el-table-column v-if="category === 'LOGIN'" key="attemptedUsername" label="尝试登录账号" min-width="138" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.details.attemptedUsername ?? '—' }}</template>
+        </el-table-column>
+        <el-table-column v-if="category === 'LOGIN'" key="clientIp" label="来源 IP" min-width="138" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.details.clientIp ?? '—' }}</template>
+        </el-table-column>
         <el-table-column label="操作人 ID" prop="actorId" width="105">
           <template #default="{ row }">{{ row.actorId ?? '—' }}</template>
         </el-table-column>
@@ -84,6 +90,10 @@
           <dt>实例</dt><dd>{{ selected.instance }}</dd>
           <dt>结果</dt><dd>{{ selected.outcome === 'SUCCESS' ? '成功' : '失败' }}</dd>
           <dt>操作人 ID</dt><dd>{{ selected.actorId ?? '—' }}</dd>
+          <template v-if="selected.event === 'AUTH_LOGIN' && selected.outcome === 'FAIL'">
+            <dt>尝试登录账号</dt><dd>{{ selected.details.attemptedUsername ?? '—' }}</dd>
+            <dt>来源 IP</dt><dd>{{ selected.details.clientIp ?? '—' }}</dd>
+          </template>
           <dt>请求 ID</dt><dd>{{ selected.requestId ?? '—' }}</dd>
         </dl>
         <div v-if="selected.requestId" class="drawer-actions">
