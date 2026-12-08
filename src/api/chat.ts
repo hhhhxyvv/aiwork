@@ -67,9 +67,13 @@ export const sendMessage = (
   request.post(`/chat/conversations/${id}/messages`, {
     clientMessageId,
     content,
-  }) as unknown as Promise<Message>;
+  }) as unknown as Promise<{ clientMessageId: string; status: "ACCEPTED" }>;
 export const markRead = (id: number, messageId: number) =>
   request.put(`/chat/conversations/${id}/read`, { messageId });
+export const getMessageReceipts = (id: number, clientMessageIds: string[]) =>
+  request.post(`/chat/conversations/${id}/receipts`, {
+    clientMessageIds,
+  }) as unknown as Promise<Message[]>;
 export const getSetting = () =>
   request.get("/chat/settings") as unknown as Promise<Setting>;
 export const saveSetting = (setting: Setting) =>

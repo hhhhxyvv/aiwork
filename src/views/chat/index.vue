@@ -85,7 +85,7 @@
           <el-button v-if="hasOlder" link :loading="loadingOlder" @click="older"
             >加载更早消息</el-button
           ><el-empty
-            v-if="!messages.length"
+            v-if="!messages.length && !queuedMessages.length"
             description="还没有消息，打个招呼吧"
             :image-size="65"
           />
@@ -109,6 +109,23 @@
                   ? "已读"
                   : "已发送"
               }}</small>
+            </div>
+          </div>
+          <div v-for="m in queuedMessages" :key="m.id" class="message-row mine">
+            <div class="message">
+              <div class="bubble">{{ m.content }}</div>
+              <small>{{
+                syncClock - m.acceptedAt > 30000
+                  ? "保存延迟，可使用原消息标识重新发送"
+                  : "已接收，等待保存。保存后会自动更新"
+              }}</small>
+              <el-button
+                v-if="syncClock - m.acceptedAt > 30000"
+                link
+                :disabled="sending"
+                @click="retryQueued(m)"
+                >重试保存</el-button
+              >
             </div>
           </div>
         </div>
@@ -198,8 +215,11 @@
           type="primary"
           :loading="downloadingResume"
           @click="downloadResumeAttachment"
-        >下载原件 · {{ resume.attachmentName }}</el-button>
-        <span v-else-if="!resume.attachmentName" class="muted">这次投递没有可下载的简历原件</span>
+          >下载原件 · {{ resume.attachmentName }}</el-button
+        >
+        <span v-else-if="!resume.attachmentName" class="muted"
+          >这次投递没有可下载的简历原件</span
+        >
       </template>
     </el-dialog>
   </div>
@@ -227,6 +247,7 @@ import {
 import {
   listMessages,
   sendMessage,
+  getMessageReceipts,
   markRead,
   openChat,
   listApplications,
@@ -260,9 +281,11 @@ const userId = computed(() => Number(userSession.userInfo.id)),
       ? hasPermission("student:profile:view")
       : hasPermission("resume:candidate:view"),
   ),
-  canDownloadResume = computed(() =>
-    canReadResume.value && (current.value?.conversation.studentUserId !== userId.value
-      || hasPermission("student:resume:download")),
+  canDownloadResume = computed(
+    () =>
+      canReadResume.value &&
+      (current.value?.conversation.studentUserId !== userId.value ||
+        hasPermission("student:resume:download")),
   );
 const pending = ref<{
   id: string;
@@ -273,8 +296,72 @@ const pendingByConversation = new Map<
   number,
   { id: string; content: string; conversation: number }
 >();
+type QueuedMessage = {
+  id: string;
+  content: string;
+  conversation: number;
+  acceptedAt: number;
+};
+const queued = ref<QueuedMessage[]>([]);
+const syncClock = ref(Date.now());
+const queuedMessages = computed(() =>
+  queued.value.filter((m) => m.conversation === selected.value),
+);
+const queuedStorageKey = `chat-queued:${userId.value}`;
+try {
+  const saved = JSON.parse(sessionStorage.getItem(queuedStorageKey) || "[]");
+  if (Array.isArray(saved))
+    queued.value = saved
+      .filter(
+        (m) =>
+          typeof m?.id === "string" &&
+          typeof m?.content === "string" &&
+          Number.isSafeInteger(m?.conversation),
+      )
+      .map((m) => ({ ...m, acceptedAt: Number(m.acceptedAt) || Date.now() }));
+} catch {
+  /* Storage is optional; RabbitMQ and MySQL remain authoritative. */
+}
+function saveQueued() {
+  try {
+    sessionStorage.setItem(queuedStorageKey, JSON.stringify(queued.value));
+  } catch {}
+}
+function reconcileQueued() {
+  const saved = new Set(
+    messages.value
+      .filter((m) => m.senderId === userId.value)
+      .map((m) => m.clientMessageId),
+  );
+  queued.value = queued.value.filter(
+    (m) => m.conversation !== selected.value || !saved.has(m.id),
+  );
+  saveQueued();
+}
+async function checkQueuedReceipts(id: number, epoch: number) {
+  const waiting = queued.value.filter((m) => m.conversation === id);
+  for (let start = 0; start < waiting.length; start += 100) {
+    const saved = await getMessageReceipts(
+      id,
+      waiting.slice(start, start + 100).map((m) => m.id),
+    );
+    if (selected.value !== id || epoch !== selectionEpoch || stopped) return;
+    const cursor = messages.value.at(-1)?.id || 0;
+    if (saved.some((m) => m.id > cursor)) syncAgain = true;
+    // A receipt ahead of our history cursor schedules a fresh incremental read.
+    // Keep its waiting bubble until that read includes all intervening messages.
+    const ids = new Set(
+      saved.filter((m) => m.id <= cursor).map((m) => m.clientMessageId),
+    );
+    queued.value = queued.value.filter(
+      (m) => m.conversation !== id || !ids.has(m.id),
+    );
+    saveQueued();
+  }
+}
 const drafts = new Map<number, string>();
 let syncing = false,
+  syncAgain = false,
   stopped = false,
   selectionEpoch = 0,
   loadingConversation = false;
@@ -283,7 +370,12 @@ const settingVisible = ref(false),
   setting = ref({ enabled: false, content: "" }),
   resumeVisible = ref(false),
   downloadingResume = ref(false),
-  resume = ref({ conversationId: 0, title: "投递简历", content: "", attachmentName: null as string | null });
+  resume = ref({
+    conversationId: 0,
+    title: "投递简历",
+    content: "",
+    attachmentName: null as string | null,
+  });
 const formatTime = (s: string) =>
   new Date(s).toLocaleString("zh-CN", {
     month: "2-digit",
@@ -339,6 +431,7 @@ async function select(id: number) {
     const result = await listMessages(id);
     if (epoch !== selectionEpoch || stopped) return;
     messages.value = result;
+    reconcileQueued();
     hasOlder.value = result.length === 50;
     await bottom();
   } catch {
@@ -351,8 +444,13 @@ async function select(id: number) {
   }
 }
 async function syncMessages() {
-  if (syncing || loadingConversation || !selected.value || stopped) return;
+  if (syncing) {
+    syncAgain = true;
+    return;
+  }
+  if (loadingConversation || !selected.value || stopped) return;
   syncing = true;
+  syncClock.value = Date.now();
   const id = selected.value,
     epoch = selectionEpoch;
   try {
@@ -367,14 +465,21 @@ async function syncMessages() {
       const ids = new Set(messages.value.map((m) => m.id));
       messages.value.push(...page.filter((m) => !ids.has(m.id)));
       messages.value.sort((a, b) => a.id - b.id);
+      reconcileQueued();
       if (page.length) cursor = page.at(-1)!.id;
       if (atBottom) await bottom();
     } while (page.length === 100);
+    // Pending receipts may be older than the latest history page after a reload.
+    await checkQueuedReceipts(id, epoch);
     await readVisible();
   } catch {
     error.value = "消息同步暂时失败，将自动重试";
   } finally {
     syncing = false;
+    if (syncAgain) {
+      syncAgain = false;
+      if (!stopped && !loadingConversation) void syncMessages();
+    }
   }
 }
 async function load() {
@@ -419,6 +524,9 @@ async function send() {
   sending.value = true;
   try {
     await sendMessage(item.conversation, item.id, item.content);
+    if (!queued.value.some((m) => m.id === item.id))
+      queued.value.push({ ...item, acceptedAt: Date.now() });
+    saveQueued();
     if (draft.value === item.content) {
       draft.value = "";
       drafts.delete(item.conversation);
@@ -431,6 +539,21 @@ async function send() {
     await bottom();
   } catch {
     error.value = "发送未确认，点击重试可避免重复发送";
+  } finally {
+    sending.value = false;
+  }
+}
+async function retryQueued(item: QueuedMessage) {
+  if (sending.value) return;
+  sending.value = true;
+  try {
+    await sendMessage(item.conversation, item.id, item.content);
+    item.acceptedAt = Date.now();
+    syncClock.value = Date.now();
+    saveQueued();
+    await load();
+  } catch {
+    error.value = "重试结果未确认，保留原消息标识，可稍后再试";
   } finally {
     sending.value = false;
   }
@@ -469,7 +592,12 @@ async function showResume() {
   const account = userId.value;
   try {
     const details = await getChatResume(conversationId);
-    if (stopped || selected.value !== conversationId || userId.value !== account) return;
+    if (
+      stopped ||
+      selected.value !== conversationId ||
+      userId.value !== account
+    )
+      return;
     resume.value = { ...details, conversationId };
     resumeVisible.value = true;
   } catch {}
@@ -482,8 +610,13 @@ async function downloadResumeAttachment() {
   downloadingResume.value = true;
   try {
     const blob = await downloadChatResume(conversationId);
-    if (stopped || userId.value !== account || !resumeVisible.value
-      || resume.value.conversationId !== conversationId) return;
+    if (
+      stopped ||
+      userId.value !== account ||
+      !resumeVisible.value ||
+      resume.value.conversationId !== conversationId
+    )
+      return;
     if (blob.type.startsWith("application/json")) {
       ElMessage.error("无法下载该简历原件");
       return;

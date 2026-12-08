@@ -21,6 +21,9 @@ function harness() {
     initial = deferred(),
     sending = deferred();
   let first = true;
+  let nextPage = [];
+  let receipts = [];
+  let receiptHook = () => {};
   const item = {
     conversation: {
       id: 1,
@@ -33,13 +36,19 @@ function harness() {
     unread: 0,
   };
   const api = {
+    getMessageReceipts: async () => {
+      receiptHook();
+      return receipts;
+    },
     listMessages: async (id, params) => {
       calls.push(params);
       if (first) {
         first = false;
         return initial.promise;
       }
-      return [];
+      const page = nextPage;
+      nextPage = [];
+      return page;
     },
     sendMessage: () => sending.promise,
     markRead: async () => {},
@@ -128,6 +137,15 @@ function harness() {
     calls,
     initial,
     sending,
+    setPage: (page) => {
+      nextPage = page;
+    },
+    setReceipts: (page) => {
+      receipts = page;
+    },
+    onReceipts: (hook) => {
+      receiptHook = hook;
+    },
     close: () => app.unmount(),
   };
 }
@@ -160,5 +178,91 @@ test("typing next draft while sending does not lose the new text", async () => {
   h.sending.resolve({ id: 1 });
   await send;
   assert.equal(h.state.draft, "next draft");
+  h.close();
+});
+
+test("queue acceptance stays waiting until canonical history confirms persistence", async () => {
+  const h = harness();
+  await tick();
+  const select = h.state.select(1);
+  await tick();
+  h.initial.resolve([]);
+  await select;
+  h.state.draft = "buffer me";
+  const send = h.state.send();
+  await tick();
+  const client = h.state.pending.id;
+  h.sending.resolve({ clientMessageId: client, status: "ACCEPTED" });
+  await send;
+  assert.equal(h.state.messages.length, 0);
+  assert.equal(h.state.queuedMessages.length, 1);
+  assert.equal(h.state.queuedMessages[0].content, "buffer me");
+  h.setPage([
+    {
+      id: 12,
+      senderId: 1,
+      conversationId: 1,
+      clientMessageId: client,
+      content: "buffer me",
+    },
+  ]);
+  await h.state.syncMessages();
+  assert.equal(h.state.messages.length, 1);
+  assert.equal(h.state.queuedMessages.length, 0);
+  h.close();
+});
+
+test("pending old messages are confirmed even outside the latest history page", async () => {
+  const h = harness();
+  await tick();
+  const select = h.state.select(1);
+  await tick();
+  h.initial.resolve([]);
+  await select;
+  h.state.draft = "old message";
+  const send = h.state.send();
+  await tick();
+  const client = h.state.pending.id;
+  h.sending.resolve({ clientMessageId: client, status: "ACCEPTED" });
+  await send;
+  h.setReceipts([{ id: 1, senderId: 1, clientMessageId: client }]);
+  h.setPage([{ id: 200, senderId: 2, clientMessageId: "new" }]);
+  await h.state.syncMessages();
+  assert.equal(h.state.queuedMessages.length, 0);
+  assert.equal(h.state.messages[0].id, 200);
+  h.close();
+});
+
+test("a commit between history and receipts immediately catches up without skipping neighbours", async () => {
+  const h = harness();
+  await tick();
+  const select = h.state.select(1);
+  await tick();
+  h.initial.resolve([]);
+  await select;
+  h.state.draft = "race";
+  const send = h.state.send();
+  await tick();
+  const client = h.state.pending.id;
+  h.sending.resolve({ clientMessageId: client, status: "ACCEPTED" });
+  await send;
+  const saved = {
+    id: 20,
+    senderId: 1,
+    conversationId: 1,
+    clientMessageId: client,
+  };
+  h.setReceipts([saved]);
+  h.onReceipts(() => {
+    h.setPage([{ id: 19, senderId: 2 }, saved]);
+    h.onReceipts(() => {});
+  });
+  await h.state.syncMessages();
+  await tick();
+  assert.deepEqual(
+    Array.from(h.state.messages, (m) => m.id),
+    [19, 20],
+  );
+  assert.equal(h.state.queuedMessages.length, 0);
   h.close();
 });
