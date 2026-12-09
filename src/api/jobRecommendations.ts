@@ -30,9 +30,9 @@ function trackEvent(eventId: string | null) {
   }
 }
 
-export function getStudentJobs(pageNum: number) {
+export function getStudentJobs(pageNum: number, keyword?: string, city?: string) {
   return request.get<unknown, { records: StudentJob[]; total: number }>('/job/list', {
-    params: { pageNum, pageSize: 10 }
+    params: { pageNum, pageSize: 10, keyword: keyword || undefined, city: city || undefined }
   })
 }
 

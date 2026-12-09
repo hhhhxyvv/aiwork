@@ -104,10 +104,15 @@
     <div v-if="canBrowse" class="role-box">
       <el-card shadow="hover">
         <span class="section-title">校园招聘与实习岗位大厅</span>
+        <form class="search-form mt-4" @submit.prevent="searchStudentJobs">
+          <el-input v-model="keyword" aria-label="岗位关键词" placeholder="搜索岗位名称、行业或技能" maxlength="100" clearable />
+          <el-input v-model="city" aria-label="工作城市" placeholder="工作城市" maxlength="50" clearable />
+          <el-button type="primary" native-type="submit" :loading="jobsLoading">搜索</el-button>
+        </form>
         <el-alert v-if="jobsFailed" title="岗位加载失败" type="error" :closable="false">
           <el-button link type="primary" @click="loadStudentJobs">重试</el-button>
         </el-alert>
-        <el-table v-loading="jobsLoading" :data="studentJobs" stripe class="mt-4" row-key="id">
+        <el-table v-loading="jobsLoading" :data="studentJobs" stripe class="mt-4" row-key="id" empty-text="没有匹配的在招岗位">
           <el-table-column prop="jobTitle" label="岗位名称" min-width="160" />
           <el-table-column prop="industryType" label="行业" min-width="100" />
           <el-table-column prop="city" label="工作地点" min-width="100" />
@@ -152,7 +157,7 @@ import { hasPermission, hasAnyPermission } from '@/utils/permission'
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getStudentJobs, type StudentJob } from '@/api/jobRecommendations'
-import { auditJob, createJob, editJob, getOwnJobs, getPendingJobs, type JobForm, type ManagedJob } from '@/api/jobWorkflow'
+import { auditJob, createJob, editJob, getOwnJobs, getPendingJobs, type CommandOutcome, type JobForm, type ManagedJob } from '@/api/jobWorkflow'
 import StudentJobDetail from './StudentJobDetail.vue'
 
 const canBrowse = computed(() => hasPermission('job:post:view'))
@@ -162,14 +167,23 @@ const jobPage = ref(1)
 const jobTotal = ref(0)
 const jobsLoading = ref(false)
 const jobsFailed = ref(false)
+const keyword = ref('')
+const city = ref('')
+const searchFilters = ref({ keyword: '', city: '' })
 let loadSequence = 0
+
+function searchStudentJobs() {
+  searchFilters.value = { keyword: keyword.value.trim(), city: city.value.trim() }
+  if (jobPage.value === 1) void loadStudentJobs()
+  else jobPage.value = 1
+}
 
 async function loadStudentJobs() {
   const sequence = ++loadSequence
   jobsLoading.value = true
   jobsFailed.value = false
   try {
-    const page = await getStudentJobs(jobPage.value)
+    const page = await getStudentJobs(jobPage.value, searchFilters.value.keyword, searchFilters.value.city)
     if (sequence !== loadSequence) return
     studentJobs.value = page.records
     jobTotal.value = page.total
@@ -254,7 +268,7 @@ async function reviewJob(row: ManagedJob, decision: 1 | 2) {
   if (!canAudit.value || auditing.value !== null) return
   auditing.value = row.id
   try {
-    await auditJob(row.id, decision)
+    if (!jobCommandSucceeded(await auditJob(row.id, decision))) return
     ElMessage.success(decision === 1 ? '岗位审核通过' : '岗位已驳回')
     await loadAuditJobs()
     if (canManage.value) void loadOwnJobs()
@@ -264,6 +278,18 @@ async function reviewJob(row: ManagedJob, decision: 1 | 2) {
   } finally {
     auditing.value = null
   }
+}
+
+function jobCommandSucceeded(result: CommandOutcome) {
+  if (result.status === 'PROCESSING') {
+    ElMessage.warning('请求仍在处理，再次点击同一操作可查询结果')
+    return false
+  }
+  if (result.status === 'FAILED') {
+    ElMessage.error(result.failureMessage || '岗位操作失败')
+    return false
+  }
+  return true
 }
 
 const publishVisible = ref(false)
@@ -308,8 +334,8 @@ async function submitJobPublish() {
 
   publishing.value = true
   try {
-    if (id === null) await createJob(data)
-    else await editJob(id, data)
+    const result = id === null ? await createJob(data) : await editJob(id, data)
+    if (!jobCommandSucceeded(result)) return
     publishVisible.value = false
     ElMessage.success('岗位已提交审核')
     if (id === null && ownPage.value !== 1) ownPage.value = 1
@@ -335,6 +361,10 @@ const pushToClass = (row: any) => ElMessage.success(`已将“${row.company} - $
 .job-container { padding: 20px; }
 .mt-4 { margin-top: 16px; }
 .header-flex { display: flex; justify-content: space-between; align-items: center; }
+.search-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 10px; }
+@media (max-width: 600px) {
+  .search-form { grid-template-columns: 1fr; }
+}
 .section-title { font-size: 16px; font-weight: bold; }
 .sub-tip { font-size: 12px; color: #909399; margin-left: 10px; }
 .salary-range { display: flex; align-items: center; gap: 6px; }
