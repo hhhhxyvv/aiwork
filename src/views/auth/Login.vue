@@ -4,10 +4,7 @@
     <div class="login-card">
       <!-- 标题区 -->
       <div class="header">
-        <div class="logo">
-          <el-icon><Compass /></el-icon>
-        </div>
-        <h1 class="title">AI大学生就业服务智能体</h1>
+        <h1 class="title">AI大学生就业服务系统</h1>
       </div>
 
       <!-- 登录方式页签 -->
@@ -225,7 +222,6 @@ import {
   Key,
   View,
   Hide,
-  Compass,
   Refresh,
   Loading,
   Message
@@ -568,20 +564,22 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: url('/image/login-bg.jpg') center center / cover no-repeat;
+  background: radial-gradient(ellipse at 50% 0%, #e6f1ff, var(--page-background) 68%);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 /* 登录卡片 */
 .login-card {
+  box-sizing: border-box;
+  max-width: calc(100vw - 28px);
   position: relative;
   z-index: 10;
   width: 420px;
   padding: 40px 36px 28px;
-  background: rgba(255, 255, 255, 0.85);
+  background: #fff;
+  border: 1px solid var(--el-border-color-light);
   border-radius: 20px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
-  backdrop-filter: blur(20px);
+  box-shadow: 0 16px 48px rgba(40, 60, 86, 0.09);
   animation: cardIn 0.6s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -602,26 +600,12 @@ onUnmounted(() => {
   margin-bottom: 28px;
 }
 
-.logo {
-  width: 64px;
-  height: 64px;
-  margin: 0 auto 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 32px;
-  color: #fff;
-  background: linear-gradient(135deg, #74c0fc 0%, #4dabf7 100%);
-  border-radius: 18px;
-  box-shadow: 0 8px 20px rgba(77, 171, 247, 0.35);
-}
-
 .title {
   margin: 0;
   font-size: 26px;
   font-weight: 700;
-  color: #2c3e50;
-  letter-spacing: 2px;
+  color: var(--el-text-color-primary);
+  letter-spacing: 0;
 }
 
 .subtitle {
@@ -660,14 +644,14 @@ onUnmounted(() => {
 }
 
 .role-item:hover {
-  color: #4dabf7;
+  color: var(--el-color-primary);
   background: #fff;
 }
 
 .role-item.active {
   color: #fff;
-  background: linear-gradient(135deg, #74c0fc 0%, #4dabf7 100%);
-  box-shadow: 0 4px 12px rgba(77, 171, 247, 0.35);
+  background: var(--el-color-primary);
+  box-shadow: 0 4px 12px rgba(57, 118, 189, 0.16);
 }
 
 /* 表单 */
@@ -677,7 +661,7 @@ onUnmounted(() => {
 }
 
 .login-form :deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px #4dabf7 inset;
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
 }
 
 .pwd-toggle {
@@ -687,7 +671,7 @@ onUnmounted(() => {
 }
 
 .pwd-toggle:hover {
-  color: #4dabf7;
+  color: var(--el-color-primary);
 }
 
 /* 图形验证码行：输入框 + 验证码图 */
@@ -715,7 +699,7 @@ onUnmounted(() => {
 }
 
 .captcha-img:hover {
-  border-color: #4dabf7;
+  border-color: var(--el-color-primary);
 }
 
 .captcha-loading {
@@ -735,13 +719,13 @@ onUnmounted(() => {
   letter-spacing: 4px;
   border: none;
   border-radius: 10px;
-  background: linear-gradient(135deg, #74c0fc 0%, #4dabf7 100%);
+  background: var(--el-color-primary);
   transition: all 0.3s ease;
 }
 
 .login-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(77, 171, 247, 0.4);
+  box-shadow: 0 8px 20px rgba(57, 118, 189, 0.18);
 }
 
 .login-btn:active {
@@ -767,7 +751,7 @@ onUnmounted(() => {
   display: flex;
   margin-bottom: 22px;
   padding: 4px;
-  background: #f2f7fd;
+  background: var(--el-color-primary-light-9);
   border-radius: 10px;
 }
 
@@ -783,14 +767,14 @@ onUnmounted(() => {
 }
 
 .tab-item:hover {
-  color: #4dabf7;
+  color: var(--el-color-primary);
 }
 
 .tab-item.active {
   color: #fff;
   font-weight: 600;
-  background: linear-gradient(135deg, #74c0fc 0%, #4dabf7 100%);
-  box-shadow: 0 4px 12px rgba(77, 171, 247, 0.3);
+  background: var(--el-color-primary);
+  box-shadow: 0 4px 12px rgba(57, 118, 189, 0.15);
 }
 
 /* 扫码登录面板 */
@@ -851,7 +835,7 @@ onUnmounted(() => {
 
 .qr-mask .el-icon {
   font-size: 26px;
-  color: #4dabf7;
+  color: var(--el-color-primary);
 }
 
 .qr-tip {
@@ -890,16 +874,16 @@ onUnmounted(() => {
   height: 40px;
   padding: 0;
   font-size: 13px;
-  color: #2b8ae2;
-  background: #f2f9ff;
-  border-color: #cfe6fb;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border-color: var(--el-color-primary-light-7);
   border-radius: 8px;
 }
 
 .code-btn:hover:not(.is-disabled) {
   color: #fff;
-  background: #4dabf7;
-  border-color: #4dabf7;
+  background: var(--el-color-primary);
+  border-color: var(--el-color-primary);
 }
 
 .code-btn.is-disabled {

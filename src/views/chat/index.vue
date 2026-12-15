@@ -1,9 +1,9 @@
 <template>
   <div class="chat-page">
-    <header class="heading">
+    <header class="heading workspace-heading">
       <div>
-        <h2>招聘消息</h2>
-        <span class="muted">每个岗位，独立沟通 · {{ chatStatus }}</span>
+        <h1>招聘消息</h1>
+        <span class="muted">{{ chatStatus }}</span>
       </div>
       <el-button v-if="hasPermission('chat:settings')" @click="showSettings"
         >离线自动回复</el-button
@@ -677,7 +677,6 @@ onBeforeUnmount(() => {
 </script>
 <style scoped>
 .chat-page {
-  padding: 20px;
   max-width: 1600px;
   margin: auto;
 }
@@ -696,12 +695,12 @@ onBeforeUnmount(() => {
 }
 .chat-layout {
   display: grid;
-  grid-template-columns: 260px minmax(300px, 1fr) 250px;
+  grid-template-columns: clamp(190px, 20%, 260px) minmax(0, 1fr) clamp(180px, 20%, 250px);
   height: calc(100vh - 190px);
   min-height: 480px;
   background: white;
   border: 1px solid #e5eaf1;
-  border-radius: 12px;
+  border-radius: var(--workspace-panel-radius);
   overflow: hidden;
 }
 .conversation-list {
@@ -857,7 +856,7 @@ summary {
 }
 @media (max-width: 1100px) {
   .chat-layout {
-    grid-template-columns: 240px 1fr;
+    grid-template-columns: clamp(150px, 26%, 240px) minmax(0, 1fr);
   }
   .context {
     display: none;

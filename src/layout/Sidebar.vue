@@ -30,6 +30,7 @@
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { userSession } from '@/store/user'
+import { canAccessPath } from '@/utils/permission'
 
 const route = useRoute()
 const isCollapse = ref(false)
@@ -47,16 +48,16 @@ onBeforeUnmount(() => {
   window.removeEventListener('toggle-sidebar', handleToggle)
 })
 
-const menuList = computed(() => userSession.menus.filter(item => item.showInSidebar))
+const menuList = computed(() => userSession.menus.filter(item => item.showInSidebar && canAccessPath(item.path)))
 const activeMenu = computed(() => route.path)
 </script>
 
 <style scoped>
 .sidebar {
-  background: #eef7ff;
+  background: #edf5ff;
   transition: width 0.3s;
   overflow: hidden;
-  border-right: 1px solid #cbe7fd;
+  border-right: 1px solid #c8ddf6;
 }
 
 .logo {
@@ -65,10 +66,10 @@ const activeMenu = computed(() => route.path)
   align-items: center;
   justify-content: center;
   gap: 10px;
-  color: #1971c2;
+  color: #3976bd;
   font-size: 18px;
   font-weight: 700;
-  background: linear-gradient(135deg, #ddf0fe 0%, #cbe7fd 100%);
+  background: linear-gradient(135deg, #deedfd 0%, #c8ddf6 100%);
   letter-spacing: 1px;
 }
 
@@ -91,13 +92,13 @@ const activeMenu = computed(() => route.path)
 }
 
 :deep(.el-menu-item:hover) {
-  background: #ddf0fe;
-  color: #1971c2;
+  background: #deedfd;
+  color: #3976bd;
 }
 
 :deep(.el-menu-item.is-active) {
-  background: linear-gradient(135deg, #74c0fc 0%, #4dabf7 100%);
+  background: linear-gradient(135deg, #548bc7 0%, #3976bd 100%);
   color: #ffffff !important;
-  box-shadow: 0 3px 8px rgba(77, 171, 247, 0.35);
+  box-shadow: 0 3px 8px rgba(57, 118, 189, 0.35);
 }
 </style>

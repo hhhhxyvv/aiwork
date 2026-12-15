@@ -1,9 +1,8 @@
 <template>
   <section class="log-center">
-    <header class="page-heading">
+    <header class="page-heading workspace-heading">
       <div>
         <h1>日志中心</h1>
-        <p>查看系统运行、权限操作和登录记录，按请求 ID 关联同一次请求的事件。</p>
       </div>
       <el-button type="primary" :loading="loading" @click="refresh()">刷新</el-button>
     </header>

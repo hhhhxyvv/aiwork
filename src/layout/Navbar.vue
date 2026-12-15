@@ -102,7 +102,7 @@ const handleCommand = async (command: string) => {
 }
 
 .collapse-btn:hover {
-  color: #4dabf7;
+  color: #3976bd;
 }
 
 .right {

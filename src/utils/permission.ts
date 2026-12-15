@@ -2,13 +2,17 @@ import { watchEffect, type Directive, type DirectiveBinding } from 'vue'
 import { userSession } from '@/store/user'
 export function hasPermission(code: string): boolean { return userSession.permissions.includes(code) }
 export function hasAnyPermission(codes: readonly string[]): boolean { return codes.some(hasPermission) }
+export function canAskEmploymentPolicy(): boolean {
+  return hasAnyPermission(['policy:manage', 'policy:qa:use'])
+}
 export function canAccessPath(path: string): boolean {
   if (path === '/pending-authorization') return true
+  if (path === '/policy' && !canAskEmploymentPolicy()) return false
   return userSession.menus.some(menu => menu.path === path)
 }
 export function getLandingPath(): string {
   if (canAccessPath('/role')) return '/role'
-  return userSession.menus[0]?.path || '/pending-authorization'
+  return userSession.menus.find(menu => canAccessPath(menu.path))?.path || '/pending-authorization'
 }
 const stops = new WeakMap<HTMLElement, () => void>()
 const originalDisplay = new WeakMap<HTMLElement, string>()

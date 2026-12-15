@@ -838,7 +838,7 @@ const toggleRangePause = () => {
 }
 .upload-icon {
   font-size: 36px;
-  color: #4dabf7;
+  color: #3976bd;
   margin-bottom: 4px;
 }
 .upload-text {
@@ -875,7 +875,7 @@ const toggleRangePause = () => {
 .hash-text {
   font-family: Consolas, Monaco, monospace;
   font-size: 12px;
-  color: #4dabf7;
+  color: #3976bd;
   cursor: help;
 }
 .progress-panel {
@@ -890,7 +890,7 @@ const toggleRangePause = () => {
   color: #606266;
 }
 .progress-label b {
-  color: #4dabf7;
+  color: #3976bd;
 }
 .log-panel {
   border: 1px solid #ebeef5;

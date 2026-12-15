@@ -1,20 +1,16 @@
 <template>
   <div class="practice-page">
-    <el-alert title="本页申请、审批、日志与评价均为本地演示，操作不保存到业务数据库。" type="info" :closable="false" />
-    <div class="page-header">
+    <header class="page-header workspace-heading">
       <div>
-        <h2 class="title">实习实践协同管理</h2>
-        <p class="subtitle">基于 RBAC 的多级审批流、周报批阅与校企三方综合评价体系</p>
+        <h1>实习实践</h1>
       </div>
       <div class="header-actions">
         <!-- 学生才显示申报按钮 -->
         <el-button v-if="hasPermission('internship:apply:submit')" type="primary" @click="applyDialogVisible = true">
           <el-icon><Plus /></el-icon> 提交新的实习申请
         </el-button>
-        <!-- 角色标签 -->
-        <el-tag size="large" effect="plain">当前视角：按已授予的功能显示</el-tag>
       </div>
-    </div>
+    </header>
 
     <!-- 顶部标签页切换 -->
     <el-tabs v-model="activeTab" class="practice-tabs">
@@ -59,25 +55,32 @@
               </div>
             </template>
             <div class="apply-info">
-              <el-descriptions title="当前在岗实习档案" :column="3" border>
-                <el-descriptions-item label="实习企业">杭州智能信息技术有限公司</el-descriptions-item>
-                <el-descriptions-item label="实习岗位">前端开发实习生</el-descriptions-item>
-                <el-descriptions-item label="企业导师">陈经理 (13800138000)</el-descriptions-item>
-                <el-descriptions-item label="实习周期">2026-07-01 ~ 2026-11-30</el-descriptions-item>
-                <el-descriptions-item label="薪资补贴">220元/天</el-descriptions-item>
-                <el-descriptions-item label="当前状态"><el-tag type="warning">二级院系审核中</el-tag></el-descriptions-item>
-              </el-descriptions>
-
-              <h4 style="margin: 24px 0 16px;">审批节点流转记录（可节点回退）</h4>
+              <header class="internship-summary">
+                <div>
+                  <h3>前端开发实习生</h3>
+                  <span>杭州智能信息技术有限公司</span>
+                </div>
+                <el-tag type="primary" effect="light">院系审批中</el-tag>
+              </header>
+              <div class="internship-meta">
+                <span>实习周期 · 2026-07-01 至 2026-11-30</span>
+                <span>企业导师 · 陈经理 (13800138000)</span>
+                <strong>220 元/天</strong>
+              </div>
+              <h4 class="internship-section-title">审批进度</h4>
               <el-steps :active="2" finish-status="success" align-center>
                 <el-step title="提交申请" description="学生本人提交 2026-07-01" />
-                <el-step title="辅导员一审" description="已通过 (王辅导员)" />
-                <el-step title="院系领导复审" description="审核中..." />
-                <el-step title="教务处备案归档" description="待流转" />
+                <el-step title="辅导员审核" description="已通过 (王辅导员)" />
+                <el-step title="院系审批" description="审核中..." />
+                <el-step title="审批完成" description="待流转" />
               </el-steps>
             </div>
           </el-card>
         </div>
+
+        <el-empty v-if="hasPermission('internship:apply:submit') && !hasAnyPermission(['internship:apply:view','internship:apply:audit'])" description="还没有可查看的实习申请">
+          <el-button type="primary" @click="applyDialogVisible = true">提交新的实习申请</el-button>
+        </el-empty>
 
         <!-- 企业 HR 视角：企业接收实习生名单 -->
         <div v-if="hasPermission('internship:apply:view')" class="hr-panel">
@@ -149,25 +152,22 @@
               </el-button>
             </div>
           </template>
-          <el-table v-if="hasPermission('internship:evaluate:view')" :data="evaluationData" stripe>
-            <el-table-column prop="studentName" label="学生姓名" width="110" />
-            <el-table-column prop="selfScore" label="学生自评(20%)" width="130">
-              <template #default="{ row }">{{ row.selfScore || '-' }} 分</template>
-            </el-table-column>
-            <el-table-column prop="companyScore" label="企业导师评定(50%)" width="160">
-              <template #default="{ row }">
-                <el-tag :type="row.companyScore ? 'success' : 'info'">{{ row.companyScore ? row.companyScore + ' 分' : '待企业评定' }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column prop="schoolScore" label="校方评定(30%)" width="140">
-              <template #default="{ row }">{{ row.schoolScore || '-' }} 分</template>
-            </el-table-column>
-            <el-table-column prop="totalScore" label="三方总评" min-width="120">
-              <template #default="{ row }">
-                <span style="font-weight: 700; color: #409EFF; font-size: 16px;">{{ row.totalScore ? row.totalScore + ' 分' : '核算中' }}</span>
-              </template>
-            </el-table-column>
-          </el-table>
+          <template v-if="hasPermission('internship:evaluate:view')">
+            <el-empty v-if="!evaluationData.length" description="暂无评价，实习结束后生成" />
+            <article v-for="row in evaluationData" :key="row.studentName" class="evaluation-entry">
+              <header class="internship-summary">
+                <h3>{{ row.studentName }}</h3>
+                <el-tag :type="row.totalScore == null ? 'info' : 'success'">
+                  {{ row.totalScore == null ? '核算中' : '三方总评 ' + row.totalScore + ' 分' }}
+                </el-tag>
+              </header>
+              <dl class="evaluation-scores">
+                <div><dt>企业导师评价</dt><dd>{{ row.companyScore == null ? '待评定' : row.companyScore + ' 分' }}</dd></div>
+                <div><dt>学校评价</dt><dd>{{ row.schoolScore == null ? '待评定' : row.schoolScore + ' 分' }}</dd></div>
+                <div><dt>学生自评</dt><dd>{{ row.selfScore == null ? '待评定' : row.selfScore + ' 分' }}</dd></div>
+              </dl>
+            </article>
+          </template>
         </el-card>
       </el-tab-pane>
     </el-tabs>
@@ -291,4 +291,14 @@ const evaluationData = ref([
 .reply-header { display: flex; justify-content: space-between; margin-bottom: 4px; color: #409EFF; font-weight: 600; }
 .reply-date { font-size: 12px; color: #909399; font-weight: normal; }
 .reply-box { display: flex; gap: 8px; margin-top: 6px; }
+.internship-summary { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+.internship-summary h3 { margin: 0 0 4px; font-size: var(--text-card); color: var(--title-color); }
+.internship-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 14px 0; color: var(--body-color); }
+.internship-meta strong { color: var(--warning-orange); }
+.internship-section-title { margin: 16px 0; }
+.apply-info :deep(.el-step__head.is-success) { color: var(--ai-teal); border-color: var(--ai-teal); }
+.evaluation-entry + .evaluation-entry { margin-top: var(--workspace-gap); padding-top: var(--workspace-gap); border-top: 1px solid var(--workspace-panel-border); }
+.evaluation-scores { margin: 12px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.evaluation-scores > div { padding: 12px; border-radius: 9px; background: var(--page-background); }
+.evaluation-scores dd { margin: 5px 0 0; color: var(--title-color); font-weight: 700; }
 </style>

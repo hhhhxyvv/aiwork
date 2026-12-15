@@ -1,5 +1,6 @@
 <template>
   <div class="interview-container">
+    <h1 class="workspace-heading">面试辅导</h1>
     <el-alert title="统计、候选人、帮扶台账和题库为本地演示；摄像头仅本机预览，未上传录制视频。评分请求依赖面试业务接口。" type="info" :closable="false" />
     <el-card v-if="hasPermission('interview:question:manage')" style="margin:16px 0">
       <template #header>模拟题库（本地演示）</template>
@@ -386,7 +387,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.interview-container { padding: 20px; }
+.interview-container { min-width: 0; }
 .header-flex { display: flex; justify-content: space-between; align-items: center; }
 .section-title { font-size: 16px; font-weight: bold; }
 .sub-tip { font-size: 12px; color: #909399; margin-left: 10px; }
@@ -471,14 +472,14 @@ onBeforeUnmount(() => {
   text-align: center;
   max-width: 80%;
 }
-.sub-label { color: #4dabf7; font-size: 12px; margin-bottom: 4px; }
+.sub-label { color: #3976bd; font-size: 12px; margin-bottom: 4px; }
 .sub-text { font-size: 15px; font-weight: bold; }
 .ctrl-btns { display: flex; gap: 20px; }
 
 /* AI 五维评分报告看板 */
 .report-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .score-card { padding: 18px 8px; text-align: center; background: #f5f7fa; border-radius: 10px; }
-.score-card.main { background: linear-gradient(135deg, #74c0fc 0%, #4dabf7 100%); color: #fff; }
+.score-card.main { background: linear-gradient(135deg, #548bc7 0%, #3976bd 100%); color: #fff; }
 .score-num { font-size: 34px; font-weight: 700; line-height: 1.2; }
 .score-label { margin-top: 6px; font-size: 13px; color: #909399; }
 .score-card.main .score-label { color: rgba(255, 255, 255, 0.85); }

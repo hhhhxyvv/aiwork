@@ -1,9 +1,9 @@
 <template>
   <div v-loading="rolesLoading" class="role-page">
     <!-- 页头 -->
-    <div class="page-header">
+    <div class="page-header workspace-heading">
       <div>
-        <h2 class="page-title">角色权限配置</h2>
+        <h1>角色权限配置</h1>
         <p class="page-desc">按模块授予功能，保存后即时生效。清空勾选将撤销该角色全部功能。</p>
         <el-button v-if="hasPermission('sys:data-scope:assign')" link type="primary" @click="goToAccountScopes">
           配置账号的院系 / 班级归属
@@ -26,7 +26,7 @@
     </el-card>
     <!-- 角色 ID 和名称直接使用后端数据，避免向错误角色提交授权。 -->
     <el-row :gutter="20">
-      <el-col v-for="r in roleList" :key="r.id" :span="6">
+      <el-col v-for="r in roleList" :key="r.id" :xs="24" :sm="12" :lg="8" :xl="6">
         <el-card shadow="hover" class="role-card">
           <div class="role-head">
             <el-avatar :size="46" class="role-avatar">{{ r.roleName.charAt(0) }}</el-avatar>
@@ -58,7 +58,7 @@
     <el-card id="account-scope-settings" class="role-card">
       <template #header>账号角色与院系班级归属</template>
       <el-form inline @submit.prevent="searchUsers">
-        <el-input v-model="userKeyword" clearable placeholder="搜索用户名 / 姓名" style="width:240px" />
+        <el-input v-model="userKeyword" clearable placeholder="搜索用户名 / 姓名" style="width:min(240px, 100%)" />
         <el-button :loading="usersLoading" @click="searchUsers">查询</el-button>
       </el-form>
       <el-alert v-if="usersError" :title="usersError" type="error" :closable="false" />
@@ -268,7 +268,7 @@ const permissionGroups = computed(() => {
   for (const p of permissionList.value) {
     const module = p.code.split(':')[0]
     if (!groups.has(module)) groups.set(module, {code:'module:' + module, name:moduleNames[module] || module, children:[]})
-    groups.get(module)!.children.push(p)
+    groups.get(module)!.children.push(p.code === 'policy:manage' ? { ...p, name: '就业政策问答' } : p)
   }
   return [...groups.values()]
 })
@@ -351,7 +351,7 @@ onMounted(async () => { await loadRoles(); await loadUsers() })
   gap: 12px;
 }
 .role-avatar {
-  background: linear-gradient(135deg, #74c0fc 0%, #4dabf7 100%);
+  background: linear-gradient(135deg, #548bc7 0%, #3976bd 100%);
   color: #fff;
   font-size: 20px;
   flex-shrink: 0;
@@ -393,7 +393,7 @@ onMounted(async () => { await loadRoles(); await loadUsers() })
   font-size: 14px;
 }
 .group-icon {
-  color: #4dabf7;
+  color: #3976bd;
 }
 .group-name {
   font-weight: 600;

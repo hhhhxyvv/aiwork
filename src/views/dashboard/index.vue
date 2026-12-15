@@ -1,60 +1,58 @@
 <template>
-  <div class="dashboard-page">
-    <el-alert title="就业数据统计和推荐岗位读取业务接口，其他工作台示例使用演示数据。" type="info" :closable="false" />
-    <!-- 顶部欢迎栏与身份标识 -->
-    <div class="welcome-banner">
-      <div class="user-info">
-        <el-avatar :size="54" class="role-avatar">{{ roleText.charAt(0) }}</el-avatar>
-        <div class="text">
-          <h2>欢迎回来，{{ username }}！</h2>
-          <p class="role-desc">当前工作台角色：<el-tag :type="roleTagType" effect="dark">{{ roleText }}</el-tag></p>
-        </div>
+  <div class="dashboard-page" :class="{ 'counselor-presentation': currentRole === 'counselor' }">
+    <header class="workspace-hero">
+      <div class="hero-main">
+        <p class="hero-date">{{ currentDate }}</p>
+        <h1 v-if="studentPresentation">你好，{{ username }}</h1>
+        <template v-else>
+          <h1>{{ roleText }}工作台</h1>
+          <p class="hero-greeting">你好，{{ username }}</p>
+        </template>
       </div>
-      <div class="quick-status">
-        <span class="date">{{ currentDate }}</span>
-      </div>
-    </div>
+      <form v-if="studentPresentation && hasPermission('job:post:view')" class="hero-search"
+            @submit.prevent="$router.push({ path: '/job', query: { keyword: dashboardKeyword.trim() || undefined } })">
+        <el-input v-model="dashboardKeyword" maxlength="100" aria-label="搜索岗位" placeholder="搜索岗位 / 公司 / 技能" clearable />
+        <el-button native-type="submit" class="hero-search-button">搜索</el-button>
+      </form>
+    </header>
 
-    <StudentRecommendations v-if="hasPermission('job:post:view')" class="content-card" />
+
     <!-- 1. 学生视角工作台 -->
-    <div v-if="hasPermission('student:profile:view')" class="role-section">
+    <div v-if="hasPermission('student:profile:view')" class="role-section" data-section="student-overview">
       <!-- 核心指标 -->
-      <el-row :gutter="20" class="metric-row">
-        <el-col :span="6">
+      <el-row :gutter="14" class="metric-row student-metrics">
+        <el-col :xs="24" :sm="6">
           <el-card shadow="hover" class="metric-card">
             <div class="metric-header">
               <span>简历综合评分</span>
               <el-tag type="success">AI 评估</el-tag>
             </div>
             <div class="metric-value">88<span class="unit">分</span></div>
-            <el-progress :percentage="88" status="success" :show-text="false" />
+            <el-progress :percentage="88" color="var(--ai-teal)" :show-text="false" />
           </el-card>
         </el-col>
-        <el-col :span="6">
+        <el-col :xs="24" :sm="6">
           <el-card shadow="hover" class="metric-card">
             <div class="metric-header">
               <span>已投递岗位</span>
-              <el-tag type="primary">求职跟踪</el-tag>
             </div>
             <div class="metric-value">6<span class="unit">家</span></div>
             <div class="metric-hint">2 家已通过初筛，1 场待面试</div>
           </el-card>
         </el-col>
-        <el-col :span="6">
+        <el-col :xs="24" :sm="6">
           <el-card shadow="hover" class="metric-card">
             <div class="metric-header">
               <span>AI 面试模拟</span>
-              <el-tag type="warning">模考练兵</el-tag>
             </div>
             <div class="metric-value">4<span class="unit">次</span></div>
             <div class="metric-hint">最近一次：后端开发岗 (85分)</div>
           </el-card>
         </el-col>
-        <el-col :span="6">
+        <el-col :xs="24" :sm="6">
           <el-card shadow="hover" class="metric-card">
             <div class="metric-header">
               <span>实习申报状态</span>
-              <el-tag type="info">审批中</el-tag>
             </div>
             <div class="metric-value status-text">二级院系审批中</div>
             <div class="metric-hint">周报已提交 3/8 篇</div>
@@ -62,37 +60,41 @@
         </el-col>
       </el-row>
 
+    <StudentRecommendations v-if="hasPermission('job:post:view')" class="content-card recommendations-panel" />
+
       <!-- 投递进度跟踪表格 -->
       <el-card shadow="never" class="content-card">
         <template #header>
           <div class="card-header">
             <span>我的求职投递动态追踪</span>
-            <el-button type="primary" link v-permission="'job:post:view'" @click="$router.push('/job')">去投递更多</el-button>
           </div>
         </template>
-        <el-table :data="studentApplications" stripe>
-          <el-table-column prop="jobTitle" label="应聘岗位" min-width="140" />
-          <el-table-column prop="company" label="企业名称" min-width="160" />
-          <el-table-column prop="salary" label="薪资待遇" width="120" />
-          <el-table-column prop="applyDate" label="投递日期" width="130" />
-          <el-table-column prop="matchScore" label="匹配度" width="100">
-            <template #default="{ row }">
-              <el-tag type="success">{{ row.matchScore }}%</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="status" label="当前进度" width="140">
-            <template #default="{ row }">
-              <el-tag :type="statusTagMap[row.status]">{{ row.status }}</el-tag>
-            </template>
-          </el-table-column>
-        </el-table>
+        <ol class="application-progress" aria-label="求职投递进度">
+          <li v-for="(step, index) in applicationStages" :key="step.label"
+              :class="{ reached: index < applicationStage, current: index === applicationStage }"
+              :aria-current="index === applicationStage ? 'step' : undefined">
+            <span class="application-node" aria-hidden="true"></span>
+            <strong>{{ step.label }}</strong>
+            <span>{{ step.count }} 份</span>
+          </li>
+        </ol>
+        <ul class="application-list">
+          <li v-for="item in studentApplications" :key="item.jobTitle">
+            <div><strong>{{ item.jobTitle }}</strong><span>{{ item.company }} · {{ item.applyDate }}</span></div>
+            <span class="application-pay">{{ item.salary }}</span>
+            <el-tag type="success">{{ item.matchScore }}% 匹配</el-tag>
+            <el-tag :type="statusTagMap[item.status]">{{ item.status }}</el-tag>
+          </li>
+        </ul>
       </el-card>
     </div>
 
+    <StudentRecommendations v-if="hasPermission('job:post:view') && !hasPermission('student:profile:view')" class="content-card" />
+
     <!-- 2. 辅导员视角工作台 -->
-    <div v-if="hasPermission('internship:apply:audit')" class="role-section">
+    <div v-if="hasPermission('internship:apply:audit')" class="role-section" data-section="counselor-overview">
       <el-row :gutter="20" class="metric-row">
-        <el-col :span="6">
+        <el-col :xs="24" :sm="12" :lg="6">
           <el-card shadow="hover" class="metric-card alert-card">
             <div class="metric-header">
               <span>待处理实习审批</span>
@@ -102,7 +104,7 @@
             <div class="metric-hint">今日新增 2 份待审批申报</div>
           </el-card>
         </el-col>
-        <el-col :span="6">
+        <el-col :xs="24" :sm="12" :lg="6">
           <el-card shadow="hover" class="metric-card">
             <div class="metric-header">
               <span>所带班级就业率</span>
@@ -112,7 +114,7 @@
             <el-progress :percentage="76.4" :show-text="false" />
           </el-card>
         </el-col>
-        <el-col :span="6">
+        <el-col :xs="24" :sm="12" :lg="6">
           <el-card shadow="hover" class="metric-card">
             <div class="metric-header">
               <span>实习周报未交</span>
@@ -122,7 +124,7 @@
             <div class="metric-hint">第 4 周实习日志缺交</div>
           </el-card>
         </el-col>
-        <el-col :span="6">
+        <el-col :xs="24" :sm="12" :lg="6">
           <el-card shadow="hover" class="metric-card">
             <div class="metric-header">
               <span>已达标三方评定</span>
@@ -139,7 +141,6 @@
         <template #header>
           <div class="card-header">
             <span>待审批学生实习申请（辅导员一审）</span>
-            <el-button type="primary" link v-permission="'internship:apply:audit'" @click="$router.push('/practice')">进入实习审批大厅</el-button>
           </div>
         </template>
         <el-table :data="counselorPendingList">
@@ -161,7 +162,7 @@
     <!-- 3. 企业 HR 视角工作台 -->
     <div v-if="hasPermission('resume:candidate:view')" class="role-section">
       <el-row :gutter="20" class="metric-row">
-        <el-col :span="6">
+        <el-col :xs="24" :sm="12" :lg="6">
           <el-card shadow="hover" class="metric-card">
             <div class="metric-header">
               <span>在招校招职位</span>
@@ -171,7 +172,7 @@
             <div class="metric-hint">Java工程师、前端、产品等</div>
           </el-card>
         </el-col>
-        <el-col :span="6">
+        <el-col :xs="24" :sm="12" :lg="6">
           <el-card shadow="hover" class="metric-card alert-card">
             <div class="metric-header">
               <span>待初筛简历</span>
@@ -181,7 +182,7 @@
             <div class="metric-hint">今日新增 8 份新投递</div>
           </el-card>
         </el-col>
-        <el-col :span="6">
+        <el-col :xs="24" :sm="12" :lg="6">
           <el-card shadow="hover" class="metric-card">
             <div class="metric-header">
               <span>待录入实习评价</span>
@@ -191,7 +192,7 @@
             <div class="metric-hint">已完成实习期学生评价</div>
           </el-card>
         </el-col>
-        <el-col :span="6">
+        <el-col :xs="24" :sm="12" :lg="6">
           <el-card shadow="hover" class="metric-card">
             <div class="metric-header">
               <span>意向 Offer 发放</span>
@@ -208,7 +209,6 @@
         <template #header>
           <div class="card-header">
             <span>最新应聘候选人</span>
-            <el-button type="primary" link v-permission="'job:post:publish'" @click="$router.push('/job')">发布新校招岗位</el-button>
           </div>
         </template>
         <el-table :data="hrCandidateList">
@@ -238,7 +238,7 @@
     <!-- 4. 院系管理员视角工作台 -->
     <div v-if="hasPermission('stat:dashboard:view')" class="role-section">
       <el-row v-permission="'stat:dashboard:view'" :gutter="20" class="metric-row">
-        <el-col :span="6">
+        <el-col :xs="24" :sm="12" :lg="6">
           <el-card shadow="hover" class="metric-card">
             <div class="metric-header">
               <span>全院2026届就业率</span>
@@ -248,7 +248,7 @@
             <el-progress :percentage="stats.employmentRate" :show-text="false" status="success" />
           </el-card>
         </el-col>
-        <el-col :span="6">
+        <el-col :xs="24" :sm="12" :lg="6">
           <el-card shadow="hover" class="metric-card">
             <div class="metric-header">
               <span>入驻合作企业</span>
@@ -258,7 +258,7 @@
             <div class="metric-hint">提供实习/就业岗位 1,420 个</div>
           </el-card>
         </el-col>
-        <el-col :span="6">
+        <el-col :xs="24" :sm="12" :lg="6">
           <el-card shadow="hover" class="metric-card">
             <div class="metric-header">
               <span>政策智能体问答量</span>
@@ -268,7 +268,7 @@
             <div class="metric-hint">政策库条目 52 条</div>
           </el-card>
         </el-col>
-        <el-col :span="6">
+        <el-col :xs="24" :sm="12" :lg="6">
           <el-card shadow="hover" class="metric-card">
             <div class="metric-header">
               <span>实习三方协议签署</span>
@@ -288,7 +288,7 @@
             <el-tag :type="statsReady ? 'success' : 'info'">{{ statsReady ? '接口数据' : '数据未加载' }}</el-tag>
           </div>
         </template>
-        //页面按钮
+
         <div v-if="hasPermission('stat:snapshot:create')" class="snapshot-task">
           <el-button type="primary" :loading="snapshotSubmitting"
                      :disabled="snapshotTask?.status === 'QUEUED'" @click="submitSnapshot">
@@ -299,14 +299,14 @@
                      link type="primary" @click="pollSnapshot">重新查询状态</el-button>
         </div>
         <el-row :gutter="20">
-          <el-col :span="7">
+          <el-col :xs="24" :md="7">
             <div class="stat-block">
               <div class="stat-title">毕业生去向</div>
               <div class="stat-line">毕业生 <b>{{ stats.totalGraduates }}</b> 人 · 已落实 <b>{{ stats.employedCount }}</b> 人</div>
               <el-progress :percentage="stats.employmentRate" status="success" />
             </div>
           </el-col>
-          <el-col :span="9">
+          <el-col :xs="24" :md="9">
             <div class="stat-block">
               <div class="stat-title">行业分布</div>
               <div class="industry-tags">
@@ -316,7 +316,7 @@
               </div>
             </div>
           </el-col>
-          <el-col :span="8">
+          <el-col :xs="24" :md="8">
             <div class="stat-block">
               <div class="stat-title">薪资聚合（元/月）</div>
               <div class="salary-stats">
@@ -377,16 +377,18 @@ import type { DashboardStats } from '@/api/types'
 const currentRole = computed(() => (userSession.roles[0] || '').replace(/^ROLE_/i,'').toLowerCase())
 const username = computed(() => userSession.userInfo.realName || userSession.userInfo.username || userSession.userInfo.name || '用户')
 
-const roleConfig: Record<string, { text: string; tagType: '' | 'success' | 'warning' | 'danger' | 'info' }> = {
-  student: { text: '在校学生', tagType: 'success' },
-  counselor: { text: '毕业班辅导员', tagType: 'warning' },
-  hr: { text: '企业招聘 HR', tagType: 'danger' },
-  admin: { text: '院系管理员', tagType: 'info' }
+const studentPresentation = computed(() => currentRole.value === 'student' && hasPermission('student:profile:view'))
+
+const roleLabels: Record<string, string> = {
+  student: '学生',
+  counselor: '辅导员',
+  hr: '招聘',
+  admin: '院系管理',
+  permission_admin: '权限管理'
 }
 
-const roleText = computed(() => roleConfig[currentRole.value]?.text || userSession.roles.join(' / ') || '未分配角色')
-const roleTagType = computed(() => roleConfig[currentRole.value]?.tagType || 'info')
-const currentDate = computed(() => new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }))
+const roleText = computed(() => roleLabels[currentRole.value] || userSession.roles[0] || '就业')
+const currentDate = computed(() => new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }))
 
 const statusTagMap: Record<string, '' | 'success' | 'warning' | 'danger' | 'info'> = {
   '初筛通过': 'success',
@@ -395,12 +397,22 @@ const statusTagMap: Record<string, '' | 'success' | 'warning' | 'danger' | 'info
   '已发意向书': 'danger'
 }
 
+const dashboardKeyword = ref('')
+// TODO: Replace the existing sample applications with dashboard application totals when available.
 // 1. 学生数据
 const studentApplications = ref([
-  { jobTitle: '前端开发工程师', company: '某某科技有限公司', salary: '8k-12k', applyDate: '2026-10-02', matchScore: 92, status: '面试待安排' },
+  { jobTitle: '前端开发工程师', company: '杭州星澜软件', salary: '8k-12k', applyDate: '2026-10-02', matchScore: 92, status: '面试待安排' },
   { jobTitle: 'Java 后端助理', company: '数智网络创新基地', salary: '9k-13k', applyDate: '2026-10-05', matchScore: 86, status: '初筛通过' },
   { jobTitle: 'AI 交互测试实习生', company: '未来科技创新工场', salary: '200/天', applyDate: '2026-10-06', matchScore: 78, status: '企业已查看' }
 ])
+
+const applicationStages = computed(() => [
+  { label: '已投递', count: studentApplications.value.length },
+  { label: '通过初筛', count: studentApplications.value.filter(item => item.status === '初筛通过' || item.status === '面试待安排' || item.status === '已发意向书').length },
+  { label: '待面试', count: studentApplications.value.filter(item => item.status === '面试待安排' || item.status === '已发意向书').length },
+  { label: '收到 Offer', count: studentApplications.value.filter(item => item.status === '已发意向书').length }
+])
+const applicationStage = computed(() => applicationStages.value.reduce((last, step, index) => step.count ? index : last, -1))
 
 // 2. 辅导员数据
 const counselorPendingList = ref([
@@ -518,47 +530,56 @@ onMounted(async () => {
 
 <style scoped>
 .dashboard-page {
-  padding: 8px 4px;
+  max-width: 1440px;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
 }
-.welcome-banner {
-  background: linear-gradient(135deg, #ffffff 0%, #f4f7fb 100%);
-  border-radius: 14px;
-  padding: 22px 26px;
+.dashboard-page > * { min-width: 0; }
+.workspace-hero {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
-  border: 1px solid #ebeef5;
+  gap: var(--workspace-gap);
+  min-height: 72px;
+  padding: 12px 18px;
+  border: 1px solid var(--workspace-panel-border);
+  border-radius: var(--workspace-panel-radius);
+  background: linear-gradient(115deg, var(--tint-blue), #F4F9FF 65%, var(--tint-teal));
 }
-.user-info {
-  display: flex;
-  align-items: center;
-  gap: 16px;
+.hero-main { min-width: 0; }
+.hero-date { margin: 0 0 4px; color: var(--body-color); font-size: var(--text-caption); }
+.hero-main h1 { margin: 0; color: var(--title-color); font-size: var(--text-page); }
+.hero-greeting { margin: 5px 0 0; color: var(--body-color); }
+.hero-search { display: flex; align-items: center; gap: 8px; width: min(100%, 360px); }
+.hero-search :deep(.el-input__wrapper) { border-radius: 11px; }
+.hero-search-button { --el-button-bg-color: var(--ai-teal); --el-button-border-color: var(--ai-teal); --el-button-text-color: var(--title-color); }
+.metric-row { row-gap: var(--workspace-gap); margin-bottom: var(--workspace-gap); }
+.student-metrics .metric-value { font-size: var(--text-metric); margin: 8px 0 5px; }
+.student-metrics .status-text { font-size: 17px; color: var(--brand-blue); }
+.recommendations-panel { margin-bottom: var(--workspace-gap); }
+.application-progress {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 0 15px;
+  padding: 0;
+  list-style: none;
 }
-.role-avatar {
-  background: linear-gradient(135deg, #74c0fc, #4dabf7);
-  color: #fff;
-  font-size: 20px;
-  font-weight: 700;
-}
-.user-info h2 {
-  margin: 0 0 6px;
-  font-size: 20px;
-  color: #2c3e50;
-}
-.role-desc {
-  margin: 0;
-  font-size: 13px;
-  color: #909399;
-}
-.date {
-  font-size: 13px;
-  color: #909399;
-}
-.metric-row {
-  margin-bottom: 24px;
-}
+.application-progress li { position: relative; display: grid; justify-items: center; gap: 5px; text-align: center; color: var(--body-color); }
+.application-progress li:not(:last-child)::after { position: absolute; content: ''; top: 6px; left: calc(50% + 9px); width: calc(100% - 18px); height: 2px; background: var(--workspace-panel-border); }
+.application-progress li.reached::after { background: var(--ai-teal); }
+.application-progress li > span:last-child { font-size: var(--text-caption); color: var(--muted-color); }
+.application-node { box-sizing: border-box; width: 14px; height: 14px; border: 2px solid var(--workspace-panel-border); border-radius: 50%; background: var(--surface); }
+.reached .application-node { background: var(--ai-teal); border-color: var(--ai-teal); }
+.current .application-node { border-color: var(--ai-teal); }
+.application-list { list-style: none; padding: 0; margin: 0; }
+.application-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--workspace-panel-border); }
+.application-list li > div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.application-list li > div span { color: var(--body-color); font-size: var(--text-caption); }
+@media (max-width: 520px) { .application-list li { grid-template-columns: 1fr 1fr; } }
+.application-pay { color: var(--warning-orange); font-weight: 650; }
 .snapshot-task {
   align-items: center;
   display: flex;
@@ -567,18 +588,24 @@ onMounted(async () => {
   margin-bottom: 16px;
 }
 .metric-card {
-  border-radius: 12px;
+  height: 100%;
+  box-sizing: border-box;
+  border-radius: 16px;
   border: 1px solid #ebeef5;
 }
 .metric-header {
   display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   font-size: 13px;
   color: #606266;
 }
 .metric-value {
-  font-size: 30px;
+  font-size: clamp(27px, 3vw, 38px);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
   font-weight: 700;
   color: #2c3e50;
   margin: 12px 0 8px;
@@ -655,4 +682,6 @@ onMounted(async () => {
   font-size: 12px;
   color: #909399;
 }
+.counselor-presentation > [data-section="counselor-overview"] { order: -1; }
+.counselor-presentation > .workspace-hero { order: -2; }
 </style>

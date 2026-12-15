@@ -61,6 +61,7 @@ export function useChatConnection() {
     try {
       const { ticket } = await getChatTicket();
       if (version !== generation || !authorized()) return;
+      //建立连接
       socket = new WebSocket(
         `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/chat/ws?ticket=${encodeURIComponent(ticket)}`,
       );

@@ -64,6 +64,8 @@ export const sendMessage = (
   clientMessageId: string,
   content: string,
 ) =>
+
+//前端发送http
   request.post(`/chat/conversations/${id}/messages`, {
     clientMessageId,
     content,
@@ -88,5 +90,6 @@ export const downloadChatResume = (id: number) =>
   request.get<unknown, Blob>(`/chat/conversations/${id}/resume/file`, {
     responseType: "blob",
   });
+  //向后端申请一次性票据
 export const getChatTicket = () =>
   request.post("/chat/ticket") as unknown as Promise<{ ticket: string }>;

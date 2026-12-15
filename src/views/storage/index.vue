@@ -1,5 +1,6 @@
 <template>
   <div class="storage-container">
+    <h1 class="workspace-heading">大数据存储中心</h1>
     <el-alert title="存储介质展示演示：当前后端尚未接入文件服务接口，上传与历史记录需文件服务支持。" type="info" :closable="false" />
     <!-- ================= 1. 顶部操作与控制卡片 ================= -->
     <el-card shadow="never" class="panel-card">
@@ -14,7 +15,7 @@
 
       <el-row :gutter="24" align="middle">
         <!-- 存储介质切换 -->
-        <el-col :span="9">
+        <el-col :xs="24" :md="9">
           <div class="radio-label">请选择存储介质：</div>
           <el-radio-group v-model="storageType" class="type-radio-group">
             <el-radio-button value="LOCAL">1. 本地磁盘存储 (Local Disk)</el-radio-button>
@@ -24,7 +25,7 @@
         </el-col>
 
         <!-- 拖拽上传 -->
-        <el-col :span="15">
+        <el-col :xs="24" :md="15">
           <el-upload v-if="hasPermission('storage:upload')"
             class="upload-area"
             drag
@@ -213,7 +214,6 @@ const handleUpload = async (options: UploadRequestOptions) => {
 
 <style scoped>
 .storage-container {
-  padding: 20px;
 }
 .panel-card {
   margin-bottom: 20px;
@@ -246,7 +246,7 @@ const handleUpload = async (options: UploadRequestOptions) => {
 }
 .upload-icon {
   font-size: 40px;
-  color: #4dabf7;
+  color: #3976bd;
   margin-bottom: 6px;
 }
 .upload-text {
@@ -254,7 +254,7 @@ const handleUpload = async (options: UploadRequestOptions) => {
   color: #606266;
 }
 .upload-text em {
-  color: #4dabf7;
+  color: #3976bd;
   font-style: normal;
 }
 .upload-tip {

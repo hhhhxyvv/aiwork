@@ -8,7 +8,7 @@
     <div class="register-card">
       <div class="header">
         <h1 class="title">新用户注册</h1>
-        <p class="subtitle">AI 大学生就业服务智能体 · 人间寻宝司</p>
+        <p class="subtitle">AI大学生就业服务系统 · 人间寻宝司</p>
       </div>
 
       <!-- 四类角色切换 -->
@@ -346,7 +346,7 @@ const handleRegister = async () => {
   align-items: center;
   justify-content: center;
   overflow-y: auto;
-  background: linear-gradient(135deg, #74c0fc 0%, #4dabf7 100%);
+  background: var(--el-color-primary);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
@@ -381,6 +381,8 @@ const handleRegister = async () => {
 }
 
 .register-card {
+  box-sizing: border-box;
+  max-width: calc(100vw - 28px);
   position: relative;
   z-index: 10;
   width: 440px;
@@ -432,14 +434,14 @@ const handleRegister = async () => {
 }
 
 .role-item:hover {
-  color: #4dabf7;
+  color: var(--el-color-primary);
 }
 
 .role-item.active {
   color: #fff;
   font-weight: 600;
-  background: linear-gradient(135deg, #74c0fc 0%, #4dabf7 100%);
-  box-shadow: 0 4px 10px rgba(77, 171, 247, 0.3);
+  background: var(--el-color-primary);
+  box-shadow: 0 4px 10px rgba(57, 118, 189, 0.3);
 }
 
 .submit-btn {
@@ -451,7 +453,7 @@ const handleRegister = async () => {
   letter-spacing: 2px;
   border: none;
   border-radius: 10px;
-  background: linear-gradient(135deg, #74c0fc 0%, #4dabf7 100%);
+  background: var(--el-color-primary);
   transition: all 0.25s;
 }
 
@@ -484,13 +486,13 @@ const handleRegister = async () => {
   height: 40px;
   padding: 0 12px;
   font-size: 13px;
-  color: #4dabf7;
+  color: var(--el-color-primary);
   border-color: #a5d4f7;
 }
 
 .submit-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 18px rgba(77, 171, 247, 0.35);
+  box-shadow: 0 8px 18px rgba(57, 118, 189, 0.35);
 }
 
 .footer {

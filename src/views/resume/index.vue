@@ -1,6 +1,6 @@
 <template>
   <div class="resume-container">
-    <el-alert title="候选人筛选和班级建档区为本地演示；本人简历上传、保存、下载与诊断连接业务接口。" type="info" :closable="false" />
+    <h1 class="workspace-heading">简历中心</h1>
     <el-empty v-if="hasAnyPermission(['resume:candidate:invite','resume:candidate:reject']) && !hasPermission('resume:candidate:view')" description="已获得候选人操作权限；请配置候选人查看权限以选择记录。" />
     <el-empty v-if="hasPermission('student:archive:remind') && !hasAnyPermission(['student:list:view','student:warning:view'])" description="已获得建档提醒权限；请配置学生列表或预警查看权限以选择对象。" />
     <!-- ================= 1. HR 视角：应聘简历筛选池 ================= -->
@@ -13,7 +13,7 @@
               <span class="subtitle">AI 智能提取简历关键技能并计算人岗匹配度 (Match Score)</span>
             </div>
             <div class="actions">
-              <el-input v-model="filterKeyword" placeholder="搜索技能(如Vue/Java)/院校" style="width: 220px;" clearable />
+              <el-input v-model="filterKeyword" placeholder="搜索技能(如Vue/Java)/院校" style="width: min(220px, 100%);" clearable />
             </div>
           </div>
         </template>
@@ -95,11 +95,13 @@
       <el-card shadow="hover">
         <template #header>
           <div class="header-box">
-            <span class="title">我的求职简历 (AI 润色优化)</span>
-            <el-tag :type="integrityScore >= 80 ? 'success' : 'warning'">简历完整度：{{ integrityScore }} 分</el-tag>
+            <span class="title">我的求职简历</span>
+            <el-button v-permission="'student:resume:diagnose'" class="resume-ai" :loading="diagnosing" @click="handleDiagnose">AI 诊断与建议</el-button>
           </div>
         </template>
 
+        <div class="resume-workbench">
+          <div class="resume-editor">
         <!-- 简历附件上传：从本地电脑选择 Word/PDF 文件，后端保存原件并自动解析内容 -->
         <div class="upload-section">
           <el-upload v-if="hasPermission('student:resume:upload')"
@@ -112,7 +114,7 @@
             <div class="upload-text">
               {{ uploading ? '正在上传解析中...' : '点击或拖拽上传简历文件（Word .doc/.docx、PDF，20MB 以内）' }}
             </div>
-            <div class="upload-sub">上传后会提取正文。投递岗位时会关联当前原件，招聘方可下载。</div>
+
           </el-upload>
 
           <!-- 已上传原件信息条 -->
@@ -126,7 +128,7 @@
           </div>
         </div>
 
-        <el-form v-if="hasAnyPermission(['student:profile:view','student:resume:edit'])" :disabled="!hasPermission('student:resume:edit')" label-width="90px">
+        <el-form v-if="hasAnyPermission(['student:profile:view','student:resume:edit'])" :disabled="!hasPermission('student:resume:edit')" label-position="top">
           <el-form-item label="简历标题">
             <el-input v-model="resumeForm.title" placeholder="如：张同学-前端开发求职简历" />
           </el-form-item>
@@ -141,30 +143,38 @@
             <el-input
               v-model="resumeForm.parsedContent"
               type="textarea"
-              :rows="10"
+              :rows="12"
               placeholder="统一在此维护解析后的简历内容：教育经历、项目经历、自我评价、技能证书等（支持多行文本）"
             />
           </el-form-item>
         </el-form>
 
-        <div class="integrity-box">
-          <span class="integrity-label">简历完整度</span>
-          <el-progress
-            class="integrity-bar"
-            :percentage="integrityScore"
-            :color="integrityScore >= 80 ? '#67c23a' : '#e6a23c'"
-          />
-        </div>
-
-        <div class="student-actions">
+        <div class="student-actions resume-actions">
           <el-button v-permission="'student:resume:edit'" type="primary" :loading="saving" @click="handleSaveResume">保存简历</el-button>
-          <el-button v-permission="'student:resume:diagnose'" type="success" :loading="diagnosing" @click="handleDiagnose">AI 一键诊断</el-button>
         </div>
-        <p class="tip">支持一键解析求职意向并使用 STAR 原则润色项目经验，教育/项目等经历统一保存在「简历内容」中。</p>
+          </div>
+          <aside class="resume-preview" aria-label="简历预览与评分">
+            <h3>简历预览</h3>
+            <div class="resume-paper">
+              <strong>{{ resumeForm.title || '简历标题' }}</strong>
+              <p v-if="resumeForm.parsedContent">{{ resumeForm.parsedContent }}</p>
+              <el-empty v-else description="暂无简历内容" :image-size="54" />
+            </div>
+            <div class="integrity-box">
+              <span class="integrity-label">简历完整度</span>
+              <el-progress class="integrity-bar" :percentage="integrityScore" color="var(--ai-teal)" />
+            </div>
+            <section v-if="report" class="resume-insights">
+              <h3>AI 诊断与建议</h3>
+              <strong>{{ report.overallScore }} 分</strong>
+              <p>{{ report.suggestions }}</p>
+            </section>
+          </aside>
+        </div>
       </el-card>
 
       <!-- AI 诊断报告弹窗（新契约：overallScore / strengths / shortcomings / suggestions） -->
-      <el-dialog v-model="reportVisible" title="AI 简历诊断报告" width="640px">
+      <el-dialog v-model="reportVisible" title="AI 简历诊断报告" width="min(640px, 94vw)">
         <div v-if="report" class="report-box">
           <div class="report-score">
             <span class="score-num">{{ report.overallScore }}</span>
@@ -348,8 +358,8 @@ const handleDiagnose = async () => {
 </script>
 
 <style scoped>
-.resume-container { padding: 20px; }
-.header-box { display: flex; justify-content: space-between; align-items: center; }
+.resume-container { min-width: 0; }
+.header-box { flex-wrap: wrap; gap: 12px; display: flex; justify-content: space-between; align-items: center; }
 .title { font-size: 16px; font-weight: bold; }
 .subtitle { font-size: 12px; color: #909399; margin-left: 10px; }
 .filter-label { font-size: 13px; color: #606266; margin-right: 6px; }
@@ -362,10 +372,10 @@ const handleDiagnose = async () => {
 /* 简历附件上传区 */
 .upload-section { margin-bottom: 18px; }
 .upload-section :deep(.el-upload-dragger) { padding: 22px 20px; }
-.upload-icon { font-size: 40px; color: #4dabf7; margin-bottom: 8px; }
+.upload-icon { font-size: 40px; color: #3976bd; margin-bottom: 8px; }
 .upload-text { font-size: 14px; color: #606266; }
 .upload-sub { margin-top: 4px; font-size: 12px; color: #909399; }
-.uploaded-file-bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 14px; background: #eef7ff; border: 1px solid #cbe7fd; border-radius: 8px; font-size: 13px; color: #1971c2; }
+.uploaded-file-bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 14px; background: #edf5ff; border: 1px solid #c8ddf6; border-radius: 8px; font-size: 13px; color: #3976bd; }
 .uploaded-file-bar .file-name { font-weight: 600; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .integrity-label { font-size: 13px; color: #606266; white-space: nowrap; }
 .integrity-bar { flex: 1; }
@@ -373,7 +383,7 @@ const handleDiagnose = async () => {
 .tip { margin: 12px 0 0; font-size: 12px; color: #909399; }
 
 /* AI 诊断报告 */
-.report-score { display: flex; align-items: center; gap: 16px; padding: 16px 20px; margin-bottom: 16px; background: linear-gradient(135deg, #74c0fc 0%, #4dabf7 100%); border-radius: 12px; color: #fff; }
+.report-score { display: flex; align-items: center; gap: 16px; padding: 16px 20px; margin-bottom: 16px; background: linear-gradient(135deg, #548bc7 0%, #3976bd 100%); border-radius: 12px; color: #fff; }
 .score-num { font-size: 44px; font-weight: 700; line-height: 1; }
 .score-label { font-size: 14px; font-weight: 600; }
 .score-target { font-size: 12px; opacity: 0.85; margin-top: 4px; }
@@ -381,6 +391,19 @@ const handleDiagnose = async () => {
 .section-title { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
 .section-title.strengths { color: #67c23a; }
 .section-title.shortcomings { color: #e6a23c; }
-.section-title.suggestions { color: #4dabf7; }
+.section-title.suggestions { color: #3976bd; }
 .section-content { padding: 10px 14px; background: #f5f7fa; border-radius: 8px; font-size: 13px; line-height: 1.8; color: #303133; white-space: pre-wrap; }
+.resume-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.resume-actions :deep(.el-button + .el-button) { margin-left: 0; }
+.resume-workbench { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--workspace-gap); }
+.resume-preview { min-width: 0; padding: var(--card-padding); border-radius: var(--workspace-panel-radius); background: var(--page-background); }
+.resume-preview h3 { margin: 0 0 10px; font-size: var(--text-card); }
+.resume-paper { background: var(--surface); min-height: 220px; max-height: 370px; overflow: auto; padding: var(--card-padding); border-radius: 10px; }
+.resume-paper p, .resume-insights p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+.resume-preview .integrity-box { margin: 10px 0; padding-inline: 0; background: transparent; }
+.resume-ai { color: var(--teal-text); background: var(--tint-teal); border-color: var(--ai-teal); }
+.upload-section :deep(.el-upload-dragger) { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; }
+.upload-section .upload-icon { margin: 0; font-size: 22px; }
+.upload-section .upload-text { margin: 0; }
+@media (max-width: 900px) { .resume-workbench { grid-template-columns: minmax(0, 1fr); } }
 </style>

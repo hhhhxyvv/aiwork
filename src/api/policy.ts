@@ -66,21 +66,11 @@ const mockReplies: Record<string, { content: string; citations: PolicyCitation[]
 
 /**
  * 政策问答
- * 真实后端: POST /api/policy/chat
+ * 真实后端: POST /api/ai/policy-qa
  */
-export function chatPolicy(question: string) {
-  return mockOrReal(
-    () => {
-      const key = Object.keys(mockReplies).find((k) => question.includes(k))
-      if (key) return mockReplies[key]
-      return {
-        content:
-          '抱歉，我暂时未能在政策库中检索到与该问题精确匹配的条款。建议您尝试使用更具体的政策关键词（如"基层就业补贴""三方协议""免税政策"等），或查阅当地人力资源和社会保障局官网获取最新政策原文。',
-        citations: [] as PolicyCitation[]
-      }
-    },
-    () => request.post('/policy/chat', { question })
-  )
+export async function chatPolicy(question: string) {
+  const content = await request.post<unknown, string>('/ai/policy-qa', { question })
+  return { content, citations: [] as PolicyCitation[] }
 }
 
 /**

@@ -5,7 +5,7 @@
     <aside class="sidebar" :class="{ collapsed: isCollapse }">
       <div class="logo-area">
         <el-icon class="logo-icon"><Compass /></el-icon>
-        <span v-show="!isCollapse" class="logo-text">AI就业智能体</span>
+        <span v-show="!isCollapse" class="logo-text">AI就业系统</span>
       </div>
 
       <el-menu
@@ -14,9 +14,9 @@
         :collapse="isCollapse"
         :collapse-transition="false"
         router
-        background-color="#eef7ff"
-        text-color="#5a7ba6"
-        active-text-color="#ffffff"
+        background-color="#ffffff"
+        text-color="#5B6B82"
+        active-text-color="#2F6FED"
       >
         <el-menu-item
           v-for="item in menuList"
@@ -34,10 +34,12 @@
       <!-- 顶部 Navbar -->
       <header class="navbar">
         <div class="nav-left">
-          <el-icon class="collapse-btn" @click="isCollapse = !isCollapse">
+          <button type="button" class="collapse-btn" :aria-label="isCollapse ? '展开导航' : '折叠导航'" :aria-expanded="!isCollapse" @click="isCollapse = !isCollapse">
+            <el-icon>
             <Fold v-if="!isCollapse" />
             <Expand v-else />
-          </el-icon>
+            </el-icon>
+          </button>
           <el-breadcrumb separator="/" class="breadcrumb">
             <el-breadcrumb-item :to="{ path: getLandingPath() }">首页</el-breadcrumb-item>
             <el-breadcrumb-item>{{ currentRouteTitle }}</el-breadcrumb-item>
@@ -70,7 +72,7 @@
 
       <!-- 主体内容区 -->
       <main class="content-body">
-        <router-view />
+        <div class="workspace-content"><router-view /></div>
       </main>
     </div>
   </div>
@@ -103,7 +105,7 @@ const route = useRoute()
 const router = useRouter()
 
 // 折叠状态
-const isCollapse = ref(false)
+const isCollapse = ref(window.matchMedia('(max-width: 760px)').matches)
 
 // 展示共享会话的用户信息
 const currentUsername = computed(() => userSession.userInfo.realName || userSession.userInfo.name || userSession.userInfo.username || '用户')
@@ -118,7 +120,7 @@ const roleNameMap: Record<string, string> = {
 }
 
 // 菜单只按服务器实际授权过滤
-const menuList = computed(() => userSession.menus.filter(item => item.showInSidebar))
+const menuList = computed(() => userSession.menus.filter(item => item.showInSidebar && canAccessPath(item.path)))
 
 // 当前激活菜单
 const activeMenu = computed(() => route.path)
@@ -151,17 +153,17 @@ const handleCommand = (command: string) => {
 .app-layout {
   display: flex;
   width: 100vw;
-  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
-  background-color: #f3f4f6;
+  background: var(--page-background);
 }
 
 /* 侧边栏 */
 .sidebar {
   width: 220px;
   height: 100%;
-  background-color: #eef7ff;
-  border-right: 1px solid #cbe7fd;
+  background-color: #fff;
+  border-right: 1px solid #dce8f6;
   display: flex;
   flex-direction: column;
   transition: width 0.28s ease;
@@ -179,45 +181,59 @@ const handleCommand = (command: string) => {
   align-items: center;
   padding: 0 20px;
   gap: 12px;
-  background: linear-gradient(135deg, #ddf0fe 0%, #cbe7fd 100%);
-  border-bottom: 1px solid #cbe7fd;
+  background: #fff;
+  border-bottom: 1px solid var(--el-border-color-light);
   flex-shrink: 0;
 }
 
 .logo-icon {
-  font-size: 26px;
-  color: #1971c2;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--el-color-primary-light-9);
+  font-size: 20px;
+  color: var(--el-color-primary);
   flex-shrink: 0;
 }
 
 .logo-text {
   font-size: 16px;
   font-weight: 700;
-  color: #1971c2;
+  color: var(--el-color-primary);
   white-space: nowrap;
-  letter-spacing: 1px;
+  letter-spacing: 0.2px;
 }
 
 .menu-vertical {
   flex: 1;
   border-right: none;
+  min-height: 0;
+  overflow-y: auto;
+  padding-block: 12px;
 }
 
 :deep(.el-menu-item) {
   margin: 4px 10px;
-  border-radius: 8px;
-  height: 46px;
+  border-radius: 9px;
+  height: 44px;
 }
 
 :deep(.el-menu-item:hover) {
-  background: #ddf0fe !important;
-  color: #1971c2 !important;
+  background: var(--page-background) !important;
+  color: var(--el-color-primary) !important;
 }
 
 :deep(.el-menu-item.is-active) {
-  background: linear-gradient(135deg, #74c0fc 0%, #4dabf7 100%) !important;
-  color: #ffffff !important;
-  box-shadow: 0 3px 8px rgba(77, 171, 247, 0.35);
+  background: var(--el-color-primary-light-9) !important;
+  font-weight: 650;
+}
+:deep(.el-menu-item.is-active::before) {
+  content: '';
+  position: absolute;
+  inset: 12px auto 12px 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--brand-blue);
 }
 
 /* 右侧主体 */
@@ -232,8 +248,8 @@ const handleCommand = (command: string) => {
 /* 顶部导航 */
 .navbar {
   height: 60px;
-  background: linear-gradient(135deg, #eef7ff 0%, #ddf0fe 100%);
-  border-bottom: 1px solid #cbe7fd;
+  background: #fff;
+  border-bottom: 1px solid var(--el-border-color-light);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -248,14 +264,21 @@ const handleCommand = (command: string) => {
 }
 
 .collapse-btn {
-  font-size: 20px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: var(--page-background);
+  border: 0;
+  border-radius: 8px;
+  font-size: 18px;
   cursor: pointer;
   color: #4b5563;
   transition: color 0.2s;
 }
 
 .collapse-btn:hover {
-  color: #4dabf7;
+  color: var(--el-color-primary);
 }
 
 .breadcrumb {
@@ -280,7 +303,7 @@ const handleCommand = (command: string) => {
 }
 
 .user-avatar {
-  background-color: #4dabf7;
+  background-color: var(--el-color-primary);
 }
 
 .username {
@@ -292,6 +315,25 @@ const handleCommand = (command: string) => {
 .content-body {
   flex: 1;
   overflow-y: auto;
-  padding: 20px;
+  padding: var(--page-padding);
+  scrollbar-gutter: stable;
+}
+.workspace-content {
+  min-width: 0;
+  max-width: 1440px;
+  margin-inline: auto;
+}
+@media (max-width: 760px) {
+  .app-layout { position: relative; padding-left: 58px; width: auto; }
+  .sidebar { position: absolute; inset: 0 auto 0 0; z-index: 5; box-sizing: border-box; box-shadow: 12px 0 26px #36567919; }
+  .sidebar.collapsed { width: 58px; box-shadow: none; }
+  .content-body { scrollbar-gutter: auto; }
+  .logo-area { padding-inline: 12px; }
+  .navbar { height: auto; min-height: 60px; padding: 8px 12px; flex-wrap: wrap; gap: 8px; }
+  .nav-left, .nav-right { gap: 8px; flex-wrap: wrap; }
+  .username { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar { transition: none; }
 }
 </style>

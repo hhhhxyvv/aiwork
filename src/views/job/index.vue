@@ -1,5 +1,6 @@
 <template>
   <div class="job-container">
+    <h1 class="workspace-heading">岗位推荐</h1>
     <div v-if="canAudit" class="role-box">
       <el-card shadow="hover">
         <template #header>
@@ -72,26 +73,35 @@
                        :total="ownTotal" layout="prev, pager, next" class="mt-4" />
       </el-card>
 
-      <el-dialog v-model="publishVisible" :title="editingId === null ? '发布新岗位' : '修改岗位'" width="min(560px, 92vw)"
+      <el-dialog v-model="publishVisible" :title="editingId === null ? '发布新岗位' : '修改岗位'" width="min(720px, 94vw)" class="job-publish-dialog"
                  :show-close="!publishing" :close-on-click-modal="!publishing" :close-on-press-escape="!publishing">
-        <el-form :model="jobForm" :disabled="publishing" label-width="90px">
-          <el-form-item label="岗位名称" required><el-input v-model="jobForm.jobTitle" maxlength="100" /></el-form-item>
-          <el-form-item label="行业" required><el-input v-model="jobForm.industryType" maxlength="50" /></el-form-item>
-          <el-form-item label="工作城市" required><el-input v-model="jobForm.city" maxlength="50" /></el-form-item>
-          <el-form-item label="薪资范围" required>
-            <div class="salary-range">
-              <el-input-number v-model="jobForm.minSalary" :min="0" :max="100000" :step="500" controls-position="right" />
-              <span>–</span>
-              <el-input-number v-model="jobForm.maxSalary" :min="0" :max="100000" :step="500" controls-position="right" />
-              <span class="salary-unit">元/月</span>
+        <el-form :model="jobForm" :disabled="publishing" label-position="top" class="publish-form">
+          <section class="form-section">
+            <h3>岗位信息</h3>
+            <el-form-item label="岗位名称" required><el-input v-model="jobForm.jobTitle" maxlength="100" /></el-form-item>
+            <div class="form-grid">
+              <el-form-item label="行业" required><el-input v-model="jobForm.industryType" maxlength="50" /></el-form-item>
+              <el-form-item label="截止时间" required>
+                <el-date-picker v-model="jobForm.deadline" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" />
+              </el-form-item>
             </div>
-          </el-form-item>
-          <el-form-item label="截止时间" required>
-            <el-date-picker v-model="jobForm.deadline" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" />
-          </el-form-item>
-          <el-form-item label="岗位要求" required>
-            <el-input v-model="jobForm.requirements" type="textarea" :rows="4" maxlength="2000" />
-          </el-form-item>
+          </section>
+          <section class="form-section">
+            <h3>薪资与地点</h3>
+            <el-form-item label="工作城市" required><el-input v-model="jobForm.city" maxlength="50" /></el-form-item>
+            <el-form-item label="薪资范围（元/月）" required>
+              <div class="salary-range">
+                <el-input-number v-model="jobForm.minSalary" aria-label="最低月薪" :min="0" :max="100000" :step="500" controls-position="right" />
+                <span aria-hidden="true">–</span>
+                <el-input-number v-model="jobForm.maxSalary" aria-label="最高月薪" :min="0" :max="100000" :step="500" controls-position="right" />
+              </div>
+            </el-form-item>
+          </section>
+          <section class="form-section">
+            <el-form-item label="岗位要求" required>
+              <el-input v-model="jobForm.requirements" type="textarea" :rows="6" maxlength="2000" show-word-limit />
+            </el-form-item>
+          </section>
         </el-form>
         <template #footer>
           <el-button :disabled="publishing" @click="publishVisible = false">取消</el-button>
@@ -102,29 +112,41 @@
 
     <!-- ================= 3. 辅导员/学生 视角：岗位大厅与内推 ================= -->
     <div v-if="canBrowse" class="role-box">
-      <el-card shadow="hover">
+      <section class="job-browse">
         <span class="section-title">校园招聘与实习岗位大厅</span>
         <form class="search-form mt-4" @submit.prevent="searchStudentJobs">
           <el-input v-model="keyword" aria-label="岗位关键词" placeholder="搜索岗位名称、行业或技能" maxlength="100" clearable />
-          <el-input v-model="city" aria-label="工作城市" placeholder="工作城市" maxlength="50" clearable />
-          <el-button type="primary" native-type="submit" :loading="jobsLoading">搜索</el-button>
+          <el-select v-model="city" aria-label="工作城市" placeholder="全部城市" filterable allow-create clearable>
+            <el-option v-for="option in cityOptions" :key="option" :label="option" :value="option" />
+          </el-select>
+          <el-button class="search-submit" native-type="submit" :loading="jobsLoading">搜索</el-button>
         </form>
         <el-alert v-if="jobsFailed" title="岗位加载失败" type="error" :closable="false">
           <el-button link type="primary" @click="loadStudentJobs">重试</el-button>
         </el-alert>
-        <el-table v-loading="jobsLoading" :data="studentJobs" stripe class="mt-4" row-key="id" empty-text="没有匹配的在招岗位">
-          <el-table-column prop="jobTitle" label="岗位名称" min-width="160" />
-          <el-table-column prop="industryType" label="行业" min-width="100" />
-          <el-table-column prop="city" label="工作地点" min-width="100" />
-          <el-table-column label="操作" width="120">
-            <template #default="{ row }">
-              <el-button link type="primary" @click="jobDetail?.open(row)">查看详情</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+        <div v-loading="jobsLoading" class="student-job-results mt-4" :aria-busy="jobsLoading">
+          <ul v-if="studentJobs.length" class="student-job-list">
+            <li v-for="job in studentJobs" :key="job.id" class="student-job-card">
+              <div class="student-job-content">
+                <h3>{{ job.jobTitle }}</h3>
+                <div class="job-meta">
+                  <el-tag v-if="job.city" type="info">{{ job.city }}</el-tag>
+                  <el-tag v-if="job.industryType" type="info">{{ job.industryType }}</el-tag>
+                </div>
+              </div>
+              <p v-if="job.minSalary != null && job.maxSalary != null" class="job-pay">
+                {{ job.minSalary }}–{{ job.maxSalary }} <small>元/月</small>
+              </p>
+              <el-button plain type="primary" @click="jobDetail?.open(job)">查看详情</el-button>
+            </li>
+          </ul>
+          <el-empty v-else-if="!jobsLoading && !jobsFailed" description="暂无匹配岗位，试试放宽筛选">
+            <el-button v-if="searchFilters.keyword || searchFilters.city" @click="clearStudentSearch">清除筛选</el-button>
+          </el-empty>
+        </div>
         <el-pagination v-if="jobTotal > 10" v-model:current-page="jobPage" :page-size="10"
                        :total="jobTotal" layout="prev, pager, next" class="mt-4" />
-      </el-card>
+      </section>
       <StudentJobDetail ref="jobDetail" />
     </div>
     <div v-if="hasPermission('job:recommend:push')" class="role-box">
@@ -155,6 +177,7 @@
 import { hasPermission, hasAnyPermission } from '@/utils/permission'
 
 import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getStudentJobs, type StudentJob } from '@/api/jobRecommendations'
 import { auditJob, createJob, editJob, getOwnJobs, getPendingJobs, type CommandOutcome, type JobForm, type ManagedJob } from '@/api/jobWorkflow'
@@ -167,15 +190,27 @@ const jobPage = ref(1)
 const jobTotal = ref(0)
 const jobsLoading = ref(false)
 const jobsFailed = ref(false)
-const keyword = ref('')
+const route = useRoute()
+const keyword = ref(typeof route?.query?.keyword === 'string' ? route.query.keyword.slice(0, 100).trim() : '')
 const city = ref('')
-const searchFilters = ref({ keyword: '', city: '' })
+// TODO: Replace common city suggestions with the complete location catalogue when available.
+const cityOptions = computed(() => [...new Set([
+  '北京', '上海', '广州', '深圳', '杭州', '南京', '苏州', '成都', '武汉', '西安',
+  ...studentJobs.value.flatMap(job => job.city ? [job.city] : [])
+])])
+const searchFilters = ref({ keyword: keyword.value, city: '' })
 let loadSequence = 0
 
 function searchStudentJobs() {
   searchFilters.value = { keyword: keyword.value.trim(), city: city.value.trim() }
   if (jobPage.value === 1) void loadStudentJobs()
   else jobPage.value = 1
+}
+
+function clearStudentSearch() {
+  keyword.value = ''
+  city.value = ''
+  searchStudentJobs()
 }
 
 async function loadStudentJobs() {
@@ -358,15 +393,45 @@ const pushToClass = (row: any) => ElMessage.success(`已将“${row.company} - $
 </script>
 
 <style scoped>
-.job-container { padding: 20px; }
+.job-container { display: grid; gap: var(--workspace-gap); }
+.job-container > h1 { margin: 0; }
+.role-box { min-width: 0; }
 .mt-4 { margin-top: 16px; }
-.header-flex { display: flex; justify-content: space-between; align-items: center; }
-.search-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 10px; }
-@media (max-width: 600px) {
-  .search-form { grid-template-columns: 1fr; }
+.header-flex { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
+.search-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(115px, 1fr) auto; gap: 12px; }
+.section-title { font-size: 18px; font-weight: 700; }
+.student-job-results { min-height: 64px; }
+.student-job-list { display: grid; gap: 12px; padding: 0; margin: 0; list-style: none; }
+.student-job-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 12px;
 }
-.section-title { font-size: 16px; font-weight: bold; }
-.sub-tip { font-size: 12px; color: #909399; margin-left: 10px; }
-.salary-range { display: flex; align-items: center; gap: 6px; }
-.salary-unit { color: #909399; font-size: 13px; }
+.student-job-card:hover, .student-job-card:focus-within { border-color: var(--el-color-primary-light-5); background: var(--el-color-primary-light-9); }
+.student-job-content h3 { margin: 0 0 8px; font-size: 17px; overflow-wrap: anywhere; }
+.job-meta { display: flex; flex-wrap: wrap; gap: 8px; }
+.job-pay { margin: 0; color: var(--warning-orange); font-size: var(--text-list); font-weight: 700; white-space: nowrap; }
+.job-pay small { font-weight: 500; }
+.publish-form { display: grid; gap: 12px; }
+.form-section { padding: 16px; border: 1px solid var(--el-border-color-light); border-radius: 12px; }
+.form-section h3 { margin: 0 0 12px; font-size: 15px; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.form-section > :last-child, .form-grid > :last-child { margin-bottom: 0; }
+.form-section :deep(.el-date-editor.el-input) { width: 100%; }
+.salary-range { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; width: 100%; }
+.salary-range :deep(.el-input-number) { width: 100%; }
+@media (max-width: 600px) {
+  .search-form, .form-grid { grid-template-columns: 1fr; }
+  .student-job-card { grid-template-columns: minmax(0, 1fr) auto; padding: 14px; gap: 10px; }
+  .student-job-content { grid-column: 1 / -1; }
+  .student-job-card > .el-button { grid-column: 2; }
+}
+.job-browse .search-form { background: var(--surface); padding: var(--card-padding); border: 1px solid var(--workspace-panel-border); border-radius: var(--workspace-panel-radius); }
+.search-submit { --el-button-bg-color: var(--ai-teal); --el-button-border-color: var(--ai-teal); --el-button-text-color: var(--title-color); }
+.student-job-card { background: var(--surface); border-radius: var(--workspace-panel-radius); }
+.student-job-card:hover { background: var(--surface); box-shadow: var(--card-hover-shadow); }
 </style>

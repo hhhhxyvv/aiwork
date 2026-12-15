@@ -2,9 +2,9 @@
   <div class="dept-container" v-permission="'dept:manage'">
     <!-- 顶部操作与说明卡片 -->
     <el-card shadow="never" class="header-card">
-      <div class="header-content">
+      <div class="header-content workspace-heading">
         <div>
-          <h2 class="title">院系与专业组织架构</h2>
+          <h1>院系与专业</h1>
           <p class="subtitle">
             本地演示数据构建的树形层次结构（未接入数据库），支持多级展开、实时搜索过滤与层级批量管理。
           </p>
@@ -18,7 +18,7 @@
 
     <el-row :gutter="20" class="main-row">
       <!-- 左侧：树形结构可视化区 -->
-      <el-col :xs="24" :sm="24" :md="10" :lg="9">
+      <el-col :xs="24" :sm="24" :md="9" :lg="7">
         <el-card shadow="never" class="tree-card">
           <template #header>
             <div class="card-header">
@@ -87,7 +87,7 @@
       </el-col>
 
       <!-- 右侧：当前节点详情与统计看板 -->
-      <el-col :xs="24" :sm="24" :md="14" :lg="15">
+      <el-col :xs="24" :sm="24" :md="15" :lg="17">
         <el-card shadow="never" class="detail-card">
           <template #header>
             <div class="card-header">
@@ -368,7 +368,6 @@ const handleDelete = (node: DeptNode) => {
 
 <style scoped>
 .dept-container {
-  padding: 20px;
 }
 
 .header-card {

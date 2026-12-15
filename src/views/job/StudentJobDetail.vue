@@ -1,11 +1,19 @@
 <template>
-  <el-dialog v-model="visible" :title="job?.jobTitle" width="min(560px, 92vw)">
+  <el-dialog v-model="visible" :title="job?.jobTitle" width="min(660px, 94vw)" class="job-detail-dialog">
     <template v-if="job">
-      <p>{{ job.industryType || '行业待补充' }} · {{ job.city || '地点待补充' }}</p>
-      <p v-if="job.minSalary != null && job.maxSalary != null">
-        {{ job.minSalary }}–{{ job.maxSalary }} 元/月
-      </p>
-      <p class="requirements">{{ job.requirements || '暂无岗位要求' }}</p>
+      <div class="detail-summary">
+        <p v-if="job.minSalary != null && job.maxSalary != null" class="detail-pay">
+          {{ job.minSalary }}–{{ job.maxSalary }} <small>元/月</small>
+        </p>
+        <div class="detail-tags">
+          <el-tag type="info">{{ job.city || '地点待补充' }}</el-tag>
+          <el-tag type="info">{{ job.industryType || '行业待补充' }}</el-tag>
+        </div>
+      </div>
+      <section class="detail-description">
+        <h3>岗位要求</h3>
+        <p class="requirements">{{ job.requirements || '暂无岗位要求' }}</p>
+      </section>
     </template>
     <template #footer>
       <el-button @click="visible = false">关闭</el-button>
@@ -100,5 +108,11 @@ defineExpose({ open })
 </script>
 
 <style scoped>
-.requirements { white-space: pre-wrap; }
+.detail-summary { padding: 18px; border-radius: 12px; background: var(--el-color-primary-light-9); }
+.detail-pay { margin: 0 0 10px; font-size: 24px; font-weight: 700; color: var(--el-color-primary); }
+.detail-pay small { font-size: 14px; font-weight: 500; }
+.detail-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.detail-description { margin-top: 24px; }
+.detail-description h3 { margin: 0 0 10px; font-size: 17px; color: var(--el-text-color-primary); }
+.requirements { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }
 </style>

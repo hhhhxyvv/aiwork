@@ -7,7 +7,7 @@
           <el-icon><Compass /></el-icon>
         </div>
         <h1 class="title">确认登录</h1>
-        <p class="subtitle">AI大学生就业服务智能体</p>
+        <p class="subtitle">AI大学生就业服务系统</p>
       </div>
 
       <!-- 1. 票据无效 / 已过期 -->
@@ -334,6 +334,8 @@ const handleCancel = async () => {
 }
 
 .scan-card {
+  box-sizing: border-box;
+  max-width: calc(100vw - 28px);
   width: 100%;
   max-width: 400px;
   padding: 28px 22px 26px;
@@ -357,9 +359,9 @@ const handleCancel = async () => {
   justify-content: center;
   font-size: 28px;
   color: #fff;
-  background: linear-gradient(135deg, #74c0fc 0%, #4dabf7 100%);
+  background: var(--el-color-primary);
   border-radius: 16px;
-  box-shadow: 0 8px 18px rgba(77, 171, 247, 0.32);
+  box-shadow: 0 8px 18px rgba(57, 118, 189, 0.32);
 }
 
 .title {
@@ -400,7 +402,7 @@ const handleCancel = async () => {
 }
 
 .state-icon.loading {
-  color: #4dabf7;
+  color: var(--el-color-primary);
 }
 
 .state-text {
@@ -442,7 +444,7 @@ const handleCancel = async () => {
 }
 
 .login-block :deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px #4dabf7 inset;
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
 }
 
 .pwd-toggle {
@@ -502,7 +504,7 @@ const handleCancel = async () => {
   font-size: 18px;
   font-weight: 600;
   color: #fff;
-  background: linear-gradient(135deg, #74c0fc 0%, #4dabf7 100%);
+  background: var(--el-color-primary);
   border-radius: 50%;
 }
 
@@ -534,7 +536,7 @@ const handleCancel = async () => {
   letter-spacing: 2px;
   border: none;
   border-radius: 10px;
-  background: linear-gradient(135deg, #74c0fc 0%, #4dabf7 100%);
+  background: var(--el-color-primary);
 }
 
 .cancel-btn {
@@ -548,7 +550,7 @@ const handleCancel = async () => {
 .switch-btn {
   margin-top: 2px;
   font-size: 13px;
-  color: #4dabf7;
+  color: var(--el-color-primary);
 }
 
 @media (max-width: 380px) {

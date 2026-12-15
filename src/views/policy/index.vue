@@ -1,27 +1,16 @@
 <template>
   <div class="policy-page">
-    <el-alert title="本页政策问答与知识库维护为本地演示，未调用真实AI服务或保存到数据库。" type="info" :closable="false" />
-    <el-card v-if="hasPermission('policy:manage')" style="margin:16px 0">
-      <template #header>政策知识库维护（本地演示）</template>
-      <el-input v-model="policyKeyword" placeholder="关键词" />
-      <el-input v-model="policyContent" type="textarea" :rows="3" placeholder="政策说明" />
-      <el-button type="primary" @click="savePolicy">保存本地条目</el-button>
-    </el-card>
-    <div v-if="hasPermission('policy:qa:use')" class="chat-window">
-      <!-- 顶部说明 -->
-      <div class="chat-header">
-        <div class="header-left">
+    <h1 class="workspace-heading">就业政策问答</h1>
+    <div class="policy-layout with-chat">
+      <section class="chat-window" aria-label="就业政策对话">
+        <header class="chat-header">
           <el-icon class="header-icon"><Reading /></el-icon>
-          <div>
-            <h3 class="header-title">政策智能问答</h3>
-            <p class="header-desc">基于 50+ 权威政策库进行语义检索与条款溯源</p>
-          </div>
-        </div>
-        <el-tag type="success" effect="dark" class="online-tag">本地演示</el-tag>
-      </div>
+          <h2>政策对话</h2>
+        </header>
 
       <!-- 消息列表 -->
-      <div class="message-list" ref="messageListRef">
+      <div class="message-list" role="log" aria-label="对话记录">
+        <el-empty v-if="!messages.length" :description="canAsk ? '你想了解什么就业政策？' : '当前账号没有政策问答权限'" :image-size="74" />
         <div
           v-for="(msg, idx) in messages"
           :key="idx"
@@ -65,20 +54,8 @@
         </div>
 
         <!-- 滚动到底部的占位 -->
+        <el-alert v-if="sendError" :title="sendError" type="error" :closable="false" />
         <div ref="bottomRef"></div>
-      </div>
-
-      <!-- 快捷标签 -->
-      <div class="quick-tags">
-        <el-tag
-          v-for="tag in quickTags"
-          :key="tag"
-          class="quick-tag"
-          effect="plain"
-          @click="sendQuick(tag)"
-        >
-          {{ tag }}
-        </el-tag>
       </div>
 
       <!-- 输入区 -->
@@ -86,23 +63,37 @@
         <el-input
           v-model="inputText"
           class="message-input"
-          placeholder="请输入您想咨询的政策问题..."
+          aria-label="政策问题"
+          placeholder="输入想了解的政策问题"
+          :disabled="!canAsk || sending"
           :prefix-icon="Search"
           clearable
           @keyup.enter="handleSend"
         />
-        <el-button type="primary" class="send-btn" @click="handleSend">
+        <el-button type="primary" class="send-btn" :disabled="!canAsk || !inputText.trim()" :loading="sending" @click="handleSend">
           <el-icon><Promotion /></el-icon>
           <span>发送</span>
         </el-button>
       </div>
+      </section>
+
+      <aside class="policy-tools" aria-label="政策问答工具">
+        <section class="tool-panel">
+          <h2>常见问题</h2>
+          <button v-for="tag in quickTags" :key="tag" type="button" class="topic-button" :disabled="!canAsk || sending" @click="sendQuick(tag)">
+            <span>{{ tag }}</span>
+            <el-icon aria-hidden="true"><ArrowRight /></el-icon>
+          </button>
+        </section>
+
+      </aside>
     </div>
 
     <!-- 政策详情 Dialog -->
     <el-dialog
       v-model="dialogVisible"
       :title="currentCitation?.name || '政策详情'"
-      width="560px"
+      width="min(560px, 94vw)"
       class="citation-dialog"
     >
       <div v-if="currentCitation" class="detail-content">
@@ -125,263 +116,119 @@
 </template>
 
 <script setup lang="ts">
-import { hasPermission, hasAnyPermission } from '@/utils/permission'
+import { computed, nextTick, ref } from 'vue'
+import { Reading, ChatDotRound, Document, ArrowRight, Search, Promotion } from '@element-plus/icons-vue'
+import { canAskEmploymentPolicy } from '@/utils/permission'
+import { chatPolicy } from '@/api/policy'
+import type { PolicyCitation } from '@/api/types'
 
-import { ref, nextTick, onMounted } from 'vue'
-import {
-  Reading,
-  ChatDotRound,
-  Document,
-  ArrowRight,
-  Search,
-  Promotion
-} from '@element-plus/icons-vue'
-
-// 政策引用类型
-interface Citation {
-  name: string
-  issuer: string
-  clause: string
-  date: string
-  content: string
-}
-
-// 消息类型
 interface Message {
   role: 'user' | 'ai'
   content: string
-  citations?: Citation[]
+  citations?: PolicyCitation[]
   typing?: boolean
 }
 
-const policyKeyword = ref(''), policyContent = ref('')
-function savePolicy() {
-  if (!hasPermission('policy:manage') || !policyKeyword.value.trim() || !policyContent.value.trim()) return
-  mockReplies[policyKeyword.value.trim()] = {content:policyContent.value.trim(),citations:[]}
-  policyKeyword.value = ''; policyContent.value = ''
-}
-// 快捷问题
-const quickTags = ['基层就业补贴', '三方协议注意事项', '高校毕业生免税政策']
-
-// Mock 数据库：根据关键词返回 AI 回复
-const mockReplies: Record<string, { content: string; citations: Citation[] }> = {
-  基层就业补贴: {
-    content:
-      '根据现行政策，高校毕业生到基层就业可享受多项补贴。对于到中西部地区和艰苦边远地区基层单位就业、服务期在 3 年以上（含 3 年）的高校毕业生，其学费由国家实行代偿。此外，部分地区还提供一次性基层就业补贴，具体金额因地区而异，建议咨询当地人社部门。',
-    citations: [
-      {
-        name: '高等学校毕业生学费和国家助学贷款代偿暂行办法',
-        issuer: '财政部 教育部',
-        clause: '第二条、第三条',
-        date: '2009-03-11',
-        content:
-          '第二条 高校毕业生到中西部地区和艰苦边远地区基层单位就业、服务期在 3 年以上（含 3 年）的，其学费由国家实行代偿。在校学习期间获得国家助学贷款（含高校国家助学贷款和生源地信用助学贷款，下同）的，代偿的学费优先用于偿还国家助学贷款本金及其全部偿还之前产生的利息。\n第三条 本办法中高校毕业生是指中央部门所属普通高等学校中的全日制本专科生（含高职）、研究生、第二学士学位应届毕业生。'
-      },
-      {
-        name: '关于做好当前和今后一段时期就业创业工作的意见',
-        issuer: '国务院',
-        clause: '第五条第（二）项',
-        date: '2017-04-13',
-        content:
-          '第五条 促进高校毕业生就业创业。（二）对到农村基层和城市社区从事社会管理和公共服务工作的高校毕业生，符合公益性岗位就业条件并在公益性岗位就业的，按照现行国家促进就业政策的规定，给予社会保险补贴和公益性岗位补贴。'
-      }
-    ]
-  },
-  三方协议注意事项: {
-    content:
-      '三方协议即《就业协议书》，是明确毕业生、用人单位和学校三方在毕业生就业工作中权利和义务的书面表现形式。签订时需注意：1. 核实用人单位资质；2. 明确试用期、薪资、岗位等核心条款；3. 注意违约金条款，一般不超过 5000 元；4. 协议签订后即具有法律效力，违约需承担相应责任。建议毕业生在签订前仔细阅读全部条款。',
-    citations: [
-      {
-        name: '普通高等学校毕业生就业工作暂行规定',
-        issuer: '国家教育委员会',
-        clause: '第四十条',
-        date: '1997-03-24',
-        content:
-          '第四十条 经过供需见面和双向选择后，毕业生、用人单位和高等学校应当签订《普通高等学校毕业生就业协议书》，作为制定就业方案和毕业生就业的依据。就业协议书是明确毕业生、用人单位和学校在毕业生就业工作中权利和义务的书面表现形式，对三方均具有约束力。'
-      },
-      {
-        name: '中华人民共和国民法典',
-        issuer: '全国人民代表大会',
-        clause: '第五百七十七条',
-        date: '2020-05-28',
-        content:
-          '第五百七十七条 当事人一方不履行合同义务或者履行合同义务不符合约定的，应当承担继续履行、采取补救措施或者赔偿损失等违约责任。'
-      }
-    ]
-  },
-  高校毕业生免税政策: {
-    content:
-      '高校毕业生创业可享受税收优惠政策。对持《就业创业证》的高校毕业生在毕业年度内从事个体经营的，自办理个体工商户登记当月起，在 3 年内按每户每年 12000 元为限额依次扣减其当年实际应缴纳的增值税、城市维护建设税、教育费附加和个人所得税。限额标准最高可上浮 20%。',
-    citations: [
-      {
-        name: '关于进一步支持重点群体创业就业有关税收政策的公告',
-        issuer: '财政部 税务总局 人力资源社会保障部 农业农村部',
-        clause: '第一条',
-        date: '2023-08-02',
-        content:
-          '第一条 自 2023 年 1 月 1 日至 2027 年 12 月 31 日，脱贫人口（含防止返贫监测对象）、持《就业创业证》（注明“自主创业税收政策”或“毕业年度内自主创业税收政策”）或《就业失业登记证》（注明“自主创业税收政策”）的人员，从事个体经营的，自办理个体工商户登记当月起，在 3 年内按每户每年 20000 元为限额依次扣减其当年实际应缴纳的增值税、城市维护建设税、教育费附加、地方教育附加和个人所得税。'
-      },
-      {
-        name: '关于支持和促进重点群体创业就业有关税收政策的通知',
-        issuer: '财政部 国家税务总局 人力资源社会保障部',
-        clause: '第一条',
-        date: '2017-06-12',
-        content:
-          '第一条 对持《就业创业证》（注明“自主创业税收政策”或“毕业年度内自主创业税收政策”）或《就业失业登记证》（注明“自主创业税收政策”）的人员从事个体经营的，在 3 年内按每户每年 8000 元为限额依次扣减其当年实际应缴纳的增值税、城市维护建设税、教育费附加、地方教育附加和个人所得税。'
-      }
-    ]
-  }
-}
-
-// 默认欢迎语
-const welcomeMsg: Message = {
-  role: 'ai',
-  content:
-    '您好！我是就业政策智能助手，可为您解答基层就业、三方协议、创业税收等政策问题。请输入您的问题，或点击下方快捷标签。'
-}
-
-const messages = ref<Message[]>([welcomeMsg])
+const canAsk = computed(canAskEmploymentPolicy)
+const quickTags = ['基层就业有哪些补贴？', '签三方协议前要注意什么？', '毕业生创业有哪些扶持政策？']
+const messages = ref<Message[]>([])
 const inputText = ref('')
-const messageListRef = ref<HTMLElement>()
+const sending = ref(false)
+const sendError = ref('')
 const bottomRef = ref<HTMLElement>()
-
-// 政策详情弹窗
 const dialogVisible = ref(false)
-const currentCitation = ref<Citation | null>(null)
+const currentCitation = ref<PolicyCitation | null>(null)
 
-const showCitationDetail = (cite: Citation) => {
+function showCitationDetail(cite: PolicyCitation) {
   currentCitation.value = cite
   dialogVisible.value = true
 }
 
-// 滚动到底部
-const scrollToBottom = () => {
-  nextTick(() => {
-    bottomRef.value?.scrollIntoView({ behavior: 'smooth' })
-  })
+function scrollToBottom() {
+  void nextTick(() => bottomRef.value?.scrollIntoView({ block: 'nearest' }))
 }
 
-// 模拟 AI 回复
-const mockAIReply = (question: string) => {
-  // 先显示打字中
-  const typingMsg: Message = { role: 'ai', content: '', typing: true }
-  messages.value.push(typingMsg)
-  scrollToBottom()
+async function sendQuestion(question: string) {
+  const text = question.trim()
+  if (!canAsk.value || sending.value || !text) return
 
-  // 根据关键词匹配 Mock 回复
-  const key = Object.keys(mockReplies).find((k) => question.includes(k))
-  const reply = key
-    ? mockReplies[key]
-    : {
-        content:
-          '抱歉，我暂时未能在政策库中检索到与该问题精确匹配的条款。建议您尝试使用更具体的政策关键词（如"基层就业补贴""三方协议""免税政策"等），或查阅当地人力资源和社会保障局官网获取最新政策原文。',
-        citations: []
-      }
-
-  // 模拟打字延迟
-  setTimeout(() => {
-    // 移除打字中的消息
-    const idx = messages.value.indexOf(typingMsg)
-    if (idx > -1) {
-      messages.value.splice(idx, 1, {
-        role: 'ai',
-        content: reply.content,
-        citations: reply.citations
-      })
-    }
-    scrollToBottom()
-  }, 1200)
-}
-
-// 发送消息
-const handleSend = () => {
-  const text = inputText.value.trim()
-  if (!text) return
-  messages.value.push({ role: 'user', content: text })
+  sending.value = true
+  sendError.value = ''
   inputText.value = ''
+  const start = messages.value.length
+  messages.value.push({ role: 'user', content: text }, { role: 'ai', content: '', typing: true })
   scrollToBottom()
-  mockAIReply(text)
+
+  try {
+    const reply = await chatPolicy(text)
+    if (!reply?.content?.trim()) throw new Error('Empty policy reply')
+    messages.value.splice(start + 1, 1, { role: 'ai', content: reply.content, citations: reply.citations })
+  } catch {
+    messages.value.splice(start)
+    inputText.value = text
+    sendError.value = '政策对话服务暂不可用，请稍后重试。'
+  } finally {
+    sending.value = false
+    scrollToBottom()
+  }
 }
 
-// 快捷标签发送
-const sendQuick = (tag: string) => {
-  messages.value.push({ role: 'user', content: tag })
-  scrollToBottom()
-  mockAIReply(tag)
+function handleSend() {
+  void sendQuestion(inputText.value)
 }
 
-onMounted(() => {
-  scrollToBottom()
-})
+function sendQuick(question: string) {
+  inputText.value = question
+}
 </script>
 
 <style scoped>
-.policy-page {
-  height: 100%;
+.policy-page { max-width: 1380px; margin-inline: auto; }
+.policy-page h1 { margin: 0 0 18px; font-size: clamp(26px, 3vw, 36px); color: #334f70; }
+.policy-layout { display: grid; gap: 18px; align-items: start; }
+.policy-layout.with-chat { grid-template-columns: minmax(0, 1fr) minmax(210px, 285px); }
+.policy-tools { display: grid; gap: 14px; min-width: 0; }
+.tool-panel { padding: 18px; border: 1px solid #dce9f8; border-radius: 16px; background: #fff; }
+.tool-panel h2, .chat-header h2 { margin: 0; font-size: 17px; color: #354e6d; }
+.tool-panel h2 { margin-bottom: 12px; }
+.topic-button {
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-/* 聊天窗口 */
-.chat-window {
+  gap: 10px;
   width: 100%;
-  max-width: 860px;
-  height: calc(100vh - 140px);
-  min-height: 560px;
-  background: #ffffff;
-  border-radius: 16px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
+  padding: 11px 12px;
+  border: 1px solid #dfeafa;
+  border-radius: 10px;
+  background: #f5f9ff;
+  color: #42617f;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.topic-button + .topic-button { margin-top: 8px; }
+.topic-button:not(:disabled):hover, .topic-button:focus-visible { border-color: #9cbde3; background: #eaf3ff; }
+.topic-button .el-icon { flex-shrink: 0; color: var(--el-color-primary); }
+.chat-window {
+  min-width: 0;
+  height: clamp(450px, calc(100dvh - 168px), 780px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  border: 1px solid #dce9f8;
+  border-radius: 18px;
+  background: #fff;
 }
-
-/* 顶部 */
-.chat-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 18px 24px;
-  border-bottom: 1px solid #f0f0f0;
-  background: linear-gradient(135deg, #f0f7ff 0%, #e8f0fe 100%);
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.header-icon {
-  font-size: 28px;
-  color: #2563eb;
-}
-
-.header-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: #1f2937;
-}
-
-.header-desc {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: #6b7280;
-}
-
-.online-tag {
-  font-size: 12px;
-}
+.chat-header { display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid #dfeafa; }
+.header-icon { padding: 8px; border-radius: 10px; background: #eaf3ff; color: var(--el-color-primary); font-size: 20px; }
+.topic-button:disabled { opacity: 0.6; cursor: default; }
 
 /* 消息列表 */
 .message-list {
   flex: 1;
   overflow-y: auto;
   padding: 24px;
-  background: #fafbfc;
+  background: #f8fbff;
 }
 
 .message-item {
@@ -416,7 +263,8 @@ onMounted(() => {
   border-radius: 14px;
   font-size: 14px;
   line-height: 1.7;
-  word-break: break-word;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .ai-bubble {
@@ -472,6 +320,7 @@ onMounted(() => {
   border: 1px solid #e5e7eb;
   border-radius: 10px;
   padding: 12px 14px;
+  box-sizing: border-box;
   width: 100%;
 }
 
@@ -532,30 +381,6 @@ onMounted(() => {
   color: #2563eb;
 }
 
-/* 快捷标签 */
-.quick-tags {
-  padding: 12px 24px;
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  border-top: 1px solid #f0f0f0;
-  background: #fff;
-}
-
-.quick-tag {
-  cursor: pointer;
-  font-size: 13px;
-  padding: 6px 14px;
-  border-radius: 16px;
-  transition: all 0.2s;
-}
-
-.quick-tag:hover {
-  background: #2563eb !important;
-  color: #fff !important;
-  border-color: #2563eb !important;
-}
-
 /* 输入区 */
 .input-area {
   display: flex;
@@ -610,5 +435,10 @@ onMounted(() => {
 
 .message-list::-webkit-scrollbar-track {
   background: transparent;
+}
+@media (max-width: 860px) {
+  .policy-layout.with-chat { grid-template-columns: minmax(0, 1fr); }
+  .tool-panel, .chat-header, .message-list, .input-area { padding: 14px; }
+  .bubble-wrapper { max-width: 85%; }
 }
 </style>

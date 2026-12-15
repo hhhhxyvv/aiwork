@@ -158,7 +158,7 @@ const router = createRouter({
 
 // 每次切页先读取服务器当前授权；首页/待授权页都是稳定终点。
 router.beforeEach(async (to) => {
-  if (to.meta.title) document.title = `${to.meta.title} - AI大学生就业服务智能体`
+  if (to.meta.title) document.title = `${to.meta.title} - AI大学生就业服务系统`
   if (to.meta.requiresAuth && !localStorage.getItem('token')) return { path: '/login' }
   if (to.meta.requiresAuth || (to.path === '/login' && localStorage.getItem('token'))) {
     await refreshSession()
