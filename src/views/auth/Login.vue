@@ -1,207 +1,217 @@
 <template>
-  <div class="login-container">
-    <!-- 登录卡片 -->
-    <div class="login-card">
-      <!-- 标题区 -->
-      <div class="header">
-        <h1 class="title">AI大学生就业服务系统</h1>
-      </div>
+  <div class="auth-page">
+    <div class="auth-frame">
+      <aside class="auth-brand" aria-label="职达AI">
+        <div class="auth-wordmark">职达<span>AI</span></div>
+        <p class="auth-tagline">AI 陪你走完<br />求职每一步</p>
+        <span class="auth-accent" aria-hidden="true"></span>
+        <p class="auth-features">改简历 · 练面试 · 收回复</p>
+        <p class="auth-roles">学生 / 辅导员 / 企业HR<br />院系管理员 / 总权限管理员</p>
+      </aside>
+      <main class="auth-panel">
+        <div class="login-card">
+          <!-- 标题区 -->
+          <div class="header">
+            <h1 class="title">欢迎回来</h1>
+          </div>
 
-      <!-- 登录方式页签 -->
-      <div class="login-tabs">
-        <div
-          class="tab-item"
-          :class="{ active: loginMode === 'account' }"
-          @click="switchLoginMode('account')"
-        >
-          账号登录
-        </div>
-        <div
-          class="tab-item"
-          :class="{ active: loginMode === 'qrcode' }"
-          @click="switchLoginMode('qrcode')"
-        >
-          扫码登录
-        </div>
-        <div
-          class="tab-item"
-          :class="{ active: loginMode === 'email' }"
-          @click="switchLoginMode('email')"
-        >
-          邮箱登录
-        </div>
-      </div>
+          <!-- 登录方式页签 -->
+          <div class="login-tabs">
+            <div
+              class="tab-item"
+              :class="{ active: loginMode === 'account' }"
+              @click="switchLoginMode('account')"
+            >
+              账号登录
+            </div>
+            <div
+              class="tab-item"
+              :class="{ active: loginMode === 'qrcode' }"
+              @click="switchLoginMode('qrcode')"
+            >
+              扫码登录
+            </div>
+            <div
+              class="tab-item"
+              :class="{ active: loginMode === 'email' }"
+              @click="switchLoginMode('email')"
+            >
+              邮箱登录
+            </div>
+          </div>
 
-      <!-- 表单 -->
-      <el-form
-        v-show="loginMode === 'account'"
-        ref="formRef"
-        :model="form"
-        :rules="rules"
-        size="large"
-        class="login-form"
-        @keyup.enter="handleLogin"
-      >
-        <el-form-item prop="username">
-          <el-input
-            v-model="form.username"
-            placeholder="请输入用户名"
-            :prefix-icon="User"
-            clearable
-          />
-        </el-form-item>
-
-        <el-form-item prop="password">
-          <el-input
-            v-model="form.password"
-            :type="passwordVisible ? 'text' : 'password'"
-            placeholder="请输入密码（不少于 6 位）"
-            :prefix-icon="Lock"
+          <!-- 表单 -->
+          <el-form
+            v-show="loginMode === 'account'"
+            ref="formRef"
+            :model="form"
+            :rules="rules"
+            size="large"
+            class="login-form"
+            @keyup.enter="handleLogin"
           >
-            <template #suffix>
-              <el-icon class="pwd-toggle" @click="passwordVisible = !passwordVisible">
-                <View v-if="passwordVisible" />
-                <Hide v-else />
-              </el-icon>
-            </template>
-          </el-input>
-        </el-form-item>
-
-        <!-- 图形验证码（防爬防刷）：输入框 + 可点击刷新的验证码图 -->
-        <el-form-item prop="captchaCode">
-          <div class="captcha-row">
-            <el-input
-              v-model="form.captchaCode"
-              placeholder="请输入验证码"
-              :prefix-icon="Key"
-              maxlength="4"
-              clearable
-            />
-            <el-tooltip content="点击更换" placement="top">
-              <img
-                v-if="captchaImg"
-                :src="captchaImg"
-                alt="验证码"
-                class="captcha-img"
-                @click="fetchCaptcha"
-              />
-              <div v-else class="captcha-img captcha-loading" @click="fetchCaptcha">加载中</div>
-            </el-tooltip>
-          </div>
-        </el-form-item>
-
-        <el-form-item>
-          <el-button
-            type="primary"
-            class="login-btn"
-            :loading="loading"
-            @click="handleLogin"
-          >
-            {{ loading ? '登录中...' : '登 录' }}
-          </el-button>
-        </el-form-item>
-      </el-form>
-
-      <!-- 扫码登录面板：手机扫描后打开确认页，手机确认后本页自动登录 -->
-      <div v-show="loginMode === 'qrcode'" class="qr-panel">
-        <div class="qr-box">
-          <img
-            v-if="qrImg && qrStatus !== 'EXPIRED' && qrStatus !== 'CANCELED'"
-            :src="qrImg"
-            class="qr-img"
-            alt="登录二维码"
-          />
-          <div v-else class="qr-placeholder" @click="createQr">
-            <el-icon><Refresh /></el-icon>
-            <span>{{ qrLoading ? '二维码生成中…' : '二维码已失效，点击刷新' }}</span>
-          </div>
-          <!-- 已扫码：提示回到手机上确认 -->
-          <div v-if="qrStatus === 'SCANNED'" class="qr-mask">
-            <el-icon class="is-loading"><Loading /></el-icon>
-            <span>已扫码，请在手机上确认</span>
-          </div>
-        </div>
-
-        <p class="qr-tip">
-          <template v-if="qrStatus === 'SCANNED'">已扫码，请在手机上点击“确认登录”</template>
-          <template v-else-if="qrStatus === 'CONFIRMED'">登录成功，正在跳转…</template>
-          <template v-else-if="qrLoading">正在生成二维码…</template>
-          <template v-else-if="qrStatus === 'EXPIRED'">二维码已失效，点击上方重新生成</template>
-          <template v-else-if="qrStatus === 'CANCELED'">手机端已取消登录，点击上方重新生成</template>
-          <template v-else>请使用手机扫描二维码，{{ qrRemain }} 秒内有效</template>
-        </p>
-
-        <!-- 二维码实际指向的地址：手机访问不到时据此排查 -->
-        <p class="qr-url" :title="qrScanUrl">{{ qrScanUrl }}</p>
-        <p v-if="qrOriginWarn" class="qr-warn">
-          当前通过 localhost 打开本页，手机访问不到该地址。请改用本机局域网地址访问登录页，或在该地址基础上重新生成二维码。
-        </p>
-      </div>
-
-      <!-- 邮箱验证码登录面板：验证码真实发送到邮箱，仅支持已绑定账号的邮箱 -->
-      <div v-show="loginMode === 'email'" class="email-panel">
-        <el-form
-          ref="emailFormRef"
-          :model="emailForm"
-          :rules="emailRules"
-          size="large"
-          class="login-form"
-          @keyup.enter="handleEmailLogin"
-        >
-          <el-form-item prop="email">
-            <el-input
-              v-model="emailForm.email"
-              placeholder="请输入已绑定账号的邮箱"
-              :prefix-icon="Message"
-              clearable
-            />
-          </el-form-item>
-
-          <el-form-item prop="code">
-            <div class="captcha-row">
+            <el-form-item prop="username">
               <el-input
-                v-model="emailForm.code"
-                placeholder="请输入 6 位邮箱验证码"
-                :prefix-icon="Key"
-                maxlength="6"
+                v-model="form.username"
+                placeholder="请输入用户名"
+                :prefix-icon="User"
                 clearable
               />
-              <el-button
-                class="code-btn"
-                :disabled="emailCountdown > 0"
-                :loading="sending"
-                @click="handleSendCode"
+            </el-form-item>
+
+            <el-form-item prop="password">
+              <el-input
+                v-model="form.password"
+                :type="passwordVisible ? 'text' : 'password'"
+                placeholder="请输入密码（不少于 6 位）"
+                :prefix-icon="Lock"
               >
-                {{ emailCountdown > 0 ? `${emailCountdown}s 后重发` : '获取验证码' }}
+                <template #suffix>
+                  <el-icon class="pwd-toggle" @click="passwordVisible = !passwordVisible">
+                    <View v-if="passwordVisible" />
+                    <Hide v-else />
+                  </el-icon>
+                </template>
+              </el-input>
+            </el-form-item>
+
+            <!-- 图形验证码（防爬防刷）：输入框 + 可点击刷新的验证码图 -->
+            <el-form-item prop="captchaCode">
+              <div class="captcha-row">
+                <el-input
+                  v-model="form.captchaCode"
+                  placeholder="请输入验证码"
+                  :prefix-icon="Key"
+                  maxlength="4"
+                  clearable
+                />
+                <el-tooltip content="点击更换" placement="top">
+                  <img
+                    v-if="captchaImg"
+                    :src="captchaImg"
+                    alt="验证码"
+                    class="captcha-img"
+                    @click="fetchCaptcha"
+                  />
+                  <div v-else class="captcha-img captcha-loading" @click="fetchCaptcha">加载中</div>
+                </el-tooltip>
+              </div>
+            </el-form-item>
+
+            <el-form-item>
+              <el-button
+                type="primary"
+                class="login-btn"
+                :loading="loading"
+                @click="handleLogin"
+              >
+                {{ loading ? '登录中...' : '登 录' }}
               </el-button>
+            </el-form-item>
+          </el-form>
+
+          <!-- 扫码登录面板：手机扫描后打开确认页，手机确认后本页自动登录 -->
+          <div v-show="loginMode === 'qrcode'" class="qr-panel">
+            <div class="qr-box">
+              <img
+                v-if="qrImg && qrStatus !== 'EXPIRED' && qrStatus !== 'CANCELED'"
+                :src="qrImg"
+                class="qr-img"
+                alt="登录二维码"
+              />
+              <div v-else class="qr-placeholder" @click="createQr">
+                <el-icon><Refresh /></el-icon>
+                <span>{{ qrLoading ? '二维码生成中…' : '二维码已失效，点击刷新' }}</span>
+              </div>
+              <!-- 已扫码：提示回到手机上确认 -->
+              <div v-if="qrStatus === 'SCANNED'" class="qr-mask">
+                <el-icon class="is-loading"><Loading /></el-icon>
+                <span>已扫码，请在手机上确认</span>
+              </div>
             </div>
-          </el-form-item>
 
-          <el-form-item>
-            <el-button
-              type="primary"
-              class="login-btn"
-              :loading="emailLoading"
-              @click="handleEmailLogin"
+            <p class="qr-tip">
+              <template v-if="qrStatus === 'SCANNED'">已扫码，请在手机上点击“确认登录”</template>
+              <template v-else-if="qrStatus === 'CONFIRMED'">登录成功，正在跳转…</template>
+              <template v-else-if="qrLoading">正在生成二维码…</template>
+              <template v-else-if="qrStatus === 'EXPIRED'">二维码已失效，点击上方重新生成</template>
+              <template v-else-if="qrStatus === 'CANCELED'">手机端已取消登录，点击上方重新生成</template>
+              <template v-else>请使用手机扫描二维码，{{ qrRemain }} 秒内有效</template>
+            </p>
+
+            <!-- 二维码实际指向的地址：手机访问不到时据此排查 -->
+            <p class="qr-url" :title="qrScanUrl">{{ qrScanUrl }}</p>
+            <p v-if="qrOriginWarn" class="qr-warn">
+              当前通过 localhost 打开本页，手机访问不到该地址。请改用本机局域网地址访问登录页，或在该地址基础上重新生成二维码。
+            </p>
+          </div>
+
+          <!-- 邮箱验证码登录面板：验证码真实发送到邮箱，仅支持已绑定账号的邮箱 -->
+          <div v-show="loginMode === 'email'" class="email-panel">
+            <el-form
+              ref="emailFormRef"
+              :model="emailForm"
+              :rules="emailRules"
+              size="large"
+              class="login-form"
+              @keyup.enter="handleEmailLogin"
             >
-              {{ emailLoading ? '登录中...' : '登 录' }}
-            </el-button>
-          </el-form-item>
-        </el-form>
+              <el-form-item prop="email">
+                <el-input
+                  v-model="emailForm.email"
+                  placeholder="请输入已绑定账号的邮箱"
+                  :prefix-icon="Message"
+                  clearable
+                />
+              </el-form-item>
 
-        <p class="email-tip">
-          验证码会真实发送到该邮箱，5 分钟内有效、仅可使用一次；当前仅支持已绑定系统账号的邮箱。
-        </p>
-      </div>
+              <el-form-item prop="code">
+                <div class="captcha-row">
+                  <el-input
+                    v-model="emailForm.code"
+                    placeholder="请输入 6 位邮箱验证码"
+                    :prefix-icon="Key"
+                    maxlength="6"
+                    clearable
+                  />
+                  <el-button
+                    class="code-btn"
+                    :disabled="emailCountdown > 0"
+                    :loading="sending"
+                    @click="handleSendCode"
+                  >
+                    {{ emailCountdown > 0 ? `${emailCountdown}s 后重发` : '获取验证码' }}
+                  </el-button>
+                </div>
+              </el-form-item>
 
-      <!-- 底部提示 -->
-      <div class="footer">
-        登录即代表同意《用户服务协议》与《隐私政策》
-        <div class="register-link">
-          还没有账号？
-          <el-link type="primary" :underline="false" @click="$router.push('/register')">立即注册</el-link>
+              <el-form-item>
+                <el-button
+                  type="primary"
+                  class="login-btn"
+                  :loading="emailLoading"
+                  @click="handleEmailLogin"
+                >
+                  {{ emailLoading ? '登录中...' : '登 录' }}
+                </el-button>
+              </el-form-item>
+            </el-form>
+
+            <p class="email-tip">
+              验证码会真实发送到该邮箱，5 分钟内有效、仅可使用一次；当前仅支持已绑定系统账号的邮箱。
+            </p>
+          </div>
+
+          <!-- 底部提示 -->
+          <div class="footer">
+            登录即代表同意《用户服务协议》与《隐私政策》
+            <div class="register-link">
+              还没有账号？
+              <el-link type="primary" :underline="false" @click="$router.push('/register')">立即注册</el-link>
+            </div>
+          </div>
         </div>
-      </div>
+      </main>
     </div>
   </div>
 </template>
@@ -555,105 +565,6 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.login-container {
-  position: relative;
-  width: 100vw;
-  height: 100vh;
-  min-height: 640px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  background: radial-gradient(ellipse at 50% 0%, #e6f1ff, var(--page-background) 68%);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-}
-
-/* 登录卡片 */
-.login-card {
-  box-sizing: border-box;
-  max-width: calc(100vw - 28px);
-  position: relative;
-  z-index: 10;
-  width: 420px;
-  padding: 40px 36px 28px;
-  background: #fff;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 20px;
-  box-shadow: 0 16px 48px rgba(40, 60, 86, 0.09);
-  animation: cardIn 0.6s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes cardIn {
-  from {
-    opacity: 0;
-    transform: translateY(30px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-/* 标题区 */
-.header {
-  text-align: center;
-  margin-bottom: 28px;
-}
-
-.title {
-  margin: 0;
-  font-size: 26px;
-  font-weight: 700;
-  color: var(--el-text-color-primary);
-  letter-spacing: 0;
-}
-
-.subtitle {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: #909399;
-  letter-spacing: 1px;
-}
-
-/* 角色切换 */
-.role-switcher {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-  margin-bottom: 24px;
-  padding: 6px;
-  background: #f5f7fa;
-  border-radius: 12px;
-}
-
-.role-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 4px;
-  font-size: 12px;
-  color: #606266;
-  cursor: pointer;
-  border-radius: 8px;
-  transition: all 0.25s ease;
-}
-
-.role-item .el-icon {
-  font-size: 18px;
-}
-
-.role-item:hover {
-  color: var(--el-color-primary);
-  background: #fff;
-}
-
-.role-item.active {
-  color: #fff;
-  background: var(--el-color-primary);
-  box-shadow: 0 4px 12px rgba(57, 118, 189, 0.16);
-}
-
 /* 表单 */
 .login-form :deep(.el-input__wrapper) {
   border-radius: 10px;
@@ -899,24 +810,5 @@ onUnmounted(() => {
   color: #909399;
 }
 
-/* 响应式 */
-@media (max-width: 480px) {
-  .login-card {
-    width: 92vw;
-    padding: 32px 20px 20px;
-  }
-
-  .title {
-    font-size: 22px;
-  }
-
-  .role-item {
-    font-size: 11px;
-  }
-
-  .qr-box {
-    width: 180px;
-    height: 180px;
-  }
-}
 </style>
+<style src="./auth-shell.css"></style>

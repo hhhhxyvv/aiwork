@@ -70,12 +70,20 @@ export const routes: RouteRecordRaw[] = [
       {
         path: 'interview',
         name: 'Interview',
+        props: () => ({ mode: canAccessPath('/ai-interview') ? 'management' : undefined }),
         component: () => import('@/views/interview/index.vue'),
         meta: {
           title: '面试辅导',
           icon: 'ChatLineRound',
           requiresAuth: true,
         }
+      },
+      {
+        path: 'ai-interview',
+        name: 'AiInterview',
+        component: () => import('@/views/interview/index.vue'),
+        props: { mode: 'simulation' },
+        meta: { title: 'AI 模拟面试', icon: 'ChatLineRound', requiresAuth: true }
       },
       {
         path: 'practice',
@@ -158,13 +166,14 @@ const router = createRouter({
 
 // 每次切页先读取服务器当前授权；首页/待授权页都是稳定终点。
 router.beforeEach(async (to) => {
-  if (to.meta.title) document.title = `${to.meta.title} - AI大学生就业服务系统`
+  if (to.meta.title) document.title = `${to.meta.title} - 职达AI`
   if (to.meta.requiresAuth && !localStorage.getItem('token')) return { path: '/login' }
   if (to.meta.requiresAuth || (to.path === '/login' && localStorage.getItem('token'))) {
     await refreshSession()
     if (!localStorage.getItem('token')) return to.path === '/login' ? true : { path: '/login' }
     if (to.path === '/login') return getLandingPath()
     if (to.path === '/pending-authorization' && getLandingPath() !== to.path) return getLandingPath()
+    if (to.path === '/interview' && !canAccessPath(to.path) && canAccessPath('/ai-interview')) return '/ai-interview'
     if (to.meta.requiresAuth && !canAccessPath(to.path)) return getLandingPath()
   }
 })

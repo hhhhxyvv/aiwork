@@ -7,7 +7,7 @@
           <el-icon><Compass /></el-icon>
         </div>
         <h1 class="title">确认登录</h1>
-        <p class="subtitle">AI大学生就业服务系统</p>
+        <p class="subtitle">职达AI</p>
       </div>
 
       <!-- 1. 票据无效 / 已过期 -->

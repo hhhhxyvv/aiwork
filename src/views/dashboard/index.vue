@@ -1,19 +1,16 @@
 <template>
-  <div class="dashboard-page" :class="{ 'counselor-presentation': currentRole === 'counselor' }">
+  <div class="dashboard-page" :class="{ 'counselor-presentation': currentRole === 'counselor', 'student-presentation': studentPresentation }">
     <header class="workspace-hero">
       <div class="hero-main">
         <p class="hero-date">{{ currentDate }}</p>
-        <h1 v-if="studentPresentation">你好，{{ username }}</h1>
+        <h1 v-if="studentPresentation">我的求职进度</h1>
         <template v-else>
           <h1>{{ roleText }}工作台</h1>
           <p class="hero-greeting">你好，{{ username }}</p>
         </template>
       </div>
-      <form v-if="studentPresentation && hasPermission('job:post:view')" class="hero-search"
-            @submit.prevent="$router.push({ path: '/job', query: { keyword: dashboardKeyword.trim() || undefined } })">
-        <el-input v-model="dashboardKeyword" maxlength="100" aria-label="搜索岗位" placeholder="搜索岗位 / 公司 / 技能" clearable />
-        <el-button native-type="submit" class="hero-search-button">搜索</el-button>
-      </form>
+      <!-- TODO: 接入报告导出 -->
+      <el-button v-if="studentPresentation" type="primary" round disabled>导出报告</el-button>
     </header>
 
 
@@ -24,11 +21,10 @@
         <el-col :xs="24" :sm="6">
           <el-card shadow="hover" class="metric-card">
             <div class="metric-header">
-              <span>简历综合评分</span>
-              <el-tag type="success">AI 评估</el-tag>
+              <span>简历完整度</span>
             </div>
-            <div class="metric-value">88<span class="unit">分</span></div>
-            <el-progress :percentage="88" color="var(--ai-teal)" :show-text="false" />
+            <div class="metric-value">{{ resumeScore ?? "—" }}<span v-if="resumeScore !== null" class="unit">分</span></div>
+            <el-progress v-if="resumeScore !== null" :percentage="resumeScore" color="var(--ai-teal)" :show-text="false" />
           </el-card>
         </el-col>
         <el-col :xs="24" :sm="6">
@@ -59,6 +55,29 @@
           </el-card>
         </el-col>
       </el-row>
+
+      <div v-if="studentPresentation" class="student-insights">
+        <el-card shadow="never" class="activity-panel">
+          <template #header><div class="insight-heading"><span>求职动态</span><span class="activity-period">当前投递进度</span></div></template>
+          <div class="activity-bars" aria-label="各阶段投递数量">
+            <div v-for="(step, index) in applicationStages" :key="step.label" class="activity-column">
+              <div class="activity-track">
+                <div class="activity-bar" :class="{ highlighted: index === applicationStage }"
+                     :style="{ height: Math.max(5, (step.count / Math.max(1, applicationStages[0]?.count || 0)) * 100) + '%', animationDelay: index * 80 + 'ms' }">
+                  <span>{{ step.count }}</span>
+                </div>
+              </div>
+              <span>{{ step.label }}</span>
+            </div>
+          </div>
+        </el-card>
+        <section class="interview-reminder">
+          <h2>面试提醒！</h2>
+          <p>{{ applicationStages[2]?.count || 0 }} 项投递进入待面试阶段</p>
+          <p>梳理岗位要求，提前练习项目介绍。</p>
+          <el-button v-if="canAccessPath('/ai-interview') || canAccessPath('/interview')" round @click="$router.push(canAccessPath('/ai-interview') ? '/ai-interview' : '/interview')">去准备</el-button>
+        </section>
+      </div>
 
     <StudentRecommendations v-if="hasPermission('job:post:view')" class="content-card recommendations-panel" />
 
@@ -366,10 +385,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { inject, ref, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { createStatSnapshotTask, getDashboardStats, getStatSnapshotTask, type StatSnapshotTask } from '@/api/stat'
-import { hasPermission } from '@/utils/permission'
+import { canAccessPath, hasPermission } from '@/utils/permission'
 import { userSession } from '@/store/user'
 import StudentRecommendations from '@/views/job/StudentRecommendations.vue'
 import type { DashboardStats } from '@/api/types'
@@ -377,6 +396,7 @@ import type { DashboardStats } from '@/api/types'
 const currentRole = computed(() => (userSession.roles[0] || '').replace(/^ROLE_/i,'').toLowerCase())
 const username = computed(() => userSession.userInfo.realName || userSession.userInfo.username || userSession.userInfo.name || '用户')
 
+const resumeScore = inject('workspaceResumeScore', ref<number | null>(null))
 const studentPresentation = computed(() => currentRole.value === 'student' && hasPermission('student:profile:view'))
 
 const roleLabels: Record<string, string> = {
@@ -397,7 +417,6 @@ const statusTagMap: Record<string, '' | 'success' | 'warning' | 'danger' | 'info
   '已发意向书': 'danger'
 }
 
-const dashboardKeyword = ref('')
 // TODO: Replace the existing sample applications with dashboard application totals when available.
 // 1. 学生数据
 const studentApplications = ref([
@@ -553,9 +572,7 @@ onMounted(async () => {
 .hero-date { margin: 0 0 4px; color: var(--body-color); font-size: var(--text-caption); }
 .hero-main h1 { margin: 0; color: var(--title-color); font-size: var(--text-page); }
 .hero-greeting { margin: 5px 0 0; color: var(--body-color); }
-.hero-search { display: flex; align-items: center; gap: 8px; width: min(100%, 360px); }
-.hero-search :deep(.el-input__wrapper) { border-radius: 11px; }
-.hero-search-button { --el-button-bg-color: var(--ai-teal); --el-button-border-color: var(--ai-teal); --el-button-text-color: var(--title-color); }
+.student-presentation .workspace-hero { background: #fff; border: 0; padding-inline: 0; }
 .metric-row { row-gap: var(--workspace-gap); margin-bottom: var(--workspace-gap); }
 .student-metrics .metric-value { font-size: var(--text-metric); margin: 8px 0 5px; }
 .student-metrics .status-text { font-size: 17px; color: var(--brand-blue); }
@@ -684,4 +701,21 @@ onMounted(async () => {
 }
 .counselor-presentation > [data-section="counselor-overview"] { order: -1; }
 .counselor-presentation > .workspace-hero { order: -2; }
+
+.student-insights { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 14px; margin-block: 14px; }
+.insight-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.activity-period { font-size: 14px; color: var(--body-color); font-weight: 400; }
+.activity-bars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; text-align: center; }
+.activity-column { min-width: 0; font-size: 14px; color: var(--body-color); }
+.activity-track { height: 104px; display: flex; align-items: end; justify-content: center; margin-bottom: 8px; border-bottom: 1px solid #e8f0f0; }
+.activity-bar { position: relative; width: min(75%, 48px); border-radius: 8px 8px 0 0; background: #bfe6f5; transform-origin: bottom; animation: bar-grow .4s both ease-out; }
+.activity-bar.highlighted { background: #ffd84d; }
+.activity-bar span { position: absolute; top: 0; left: 50%; transform: translate(-50%, -100%); }
+.interview-reminder { border-radius: 20px; background: linear-gradient(140deg, #dcefff, #bfe3ff); padding: 20px; color: var(--title-color); }
+.interview-reminder h2 { font-size: 23px; margin: 0 0 12px; }
+.interview-reminder p { margin: 0 0 10px; }
+.interview-reminder :deep(.el-button) { background: #ffd84d; color: #16233f; border: 0; }
+.student-metrics .status-text { color: var(--title-color); }
+@keyframes bar-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .activity-bar { animation: none; } }
 </style>

@@ -406,4 +406,7 @@ const handleDiagnose = async () => {
 .upload-section .upload-icon { margin: 0; font-size: 22px; }
 .upload-section .upload-text { margin: 0; }
 @media (max-width: 900px) { .resume-workbench { grid-template-columns: minmax(0, 1fr); } }
+
+.resume-editor :deep(.el-textarea__inner) { min-height: 320px !important; font-size: 16px; }
+.resume-editor :deep(.el-upload-dragger) { padding: 12px 16px; border-radius: 14px; }
 </style>

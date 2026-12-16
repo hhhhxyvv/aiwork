@@ -9,7 +9,9 @@
     <el-alert v-if="failed" type="error" title="推荐加载失败" :closable="false">
       <el-button link type="primary" @click="refresh">重试</el-button>
     </el-alert>
-    <el-empty v-else-if="!items.length" description="暂无可推荐的在招岗位" :image-size="64" />
+    <el-empty v-else-if="!items.length" description="暂无可推荐的在招岗位" :image-size="64">
+      <el-button type="primary" round @click="$router.push('/job')">查看全部岗位</el-button>
+    </el-empty>
     <ul v-else class="recommendations">
       <li v-for="job in items" :key="job.id" class="recommendation">
         <div class="recommendation-heading">
@@ -124,4 +126,19 @@ onUnmounted(() => {
   .recommendation { transition: none; }
   .recommendation:hover { transform: none; }
 }
+
+.recommendations { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.recommendation {
+  display: grid;
+  grid-template-columns: minmax(0, 2.5fr) minmax(0, 1.1fr) auto;
+  gap: 12px;
+  align-items: center;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--workspace-panel-border);
+  padding: 12px 4px;
+}
+.recommendation:last-child { border-bottom: 0; }
+.recommendation-footer { border: 0; padding: 0; justify-content: flex-end; }
+.job-industry { font-size: 14px; }
 </style>

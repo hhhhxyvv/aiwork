@@ -2,10 +2,12 @@
 <template>
   <div class="app-layout">
     <!-- 左侧可折叠侧边栏 -->
-    <aside class="sidebar" :class="{ collapsed: isCollapse }">
+    <aside class="sidebar" :class="{ collapsed: isCollapse }" :style="sidebarStyle">
+      <div class="sidebar-color sidebar-color-top" aria-hidden="true"></div>
+      <div class="sidebar-color sidebar-color-bottom" aria-hidden="true"></div>
       <div class="logo-area">
-        <el-icon class="logo-icon"><Compass /></el-icon>
-        <span v-show="!isCollapse" class="logo-text">AI就业系统</span>
+        <span class="logo-icon" aria-hidden="true"></span>
+        <span v-show="!isCollapse" class="logo-text">职达<span class="logo-ai">AI</span></span>
       </div>
 
       <el-menu
@@ -14,9 +16,6 @@
         :collapse="isCollapse"
         :collapse-transition="false"
         router
-        background-color="#ffffff"
-        text-color="#5B6B82"
-        active-text-color="#2F6FED"
       >
         <el-menu-item
           v-for="item in menuList"
@@ -27,6 +26,18 @@
           <template #title>{{ item.title }}</template>
         </el-menu-item>
       </el-menu>
+      <footer class="sidebar-footer">
+        <div v-if="isStudent && !isCollapse && canAccessPath('/resume')" class="sidebar-resume">
+          <el-progress type="circle" :width="62" :percentage="resumeScore ?? 0" color="#FFD84D">
+            <span class="sidebar-score">{{ resumeScore ?? '—' }}</span>
+          </el-progress>
+          <div><strong>简历完整度</strong><p>补充项目成果，突出你的贡献。</p></div>
+          <el-button round class="optimize" @click="router.push('/resume')">去优化</el-button>
+        </div>
+        <!-- TODO: 接入帮助与支持入口 -->
+        <button type="button" title="帮助与支持" @click="ElMessage.info('帮助与支持暂未开放')"><el-icon><QuestionFilled /></el-icon><span v-if="!isCollapse">帮助与支持</span></button>
+        <button type="button" title="退出登录" @click="handleCommand('logout')"><el-icon><SwitchButton /></el-icon><span v-if="!isCollapse">退出登录</span></button>
+      </footer>
     </aside>
 
     <!-- 右侧主体 -->
@@ -40,14 +51,19 @@
             <Expand v-else />
             </el-icon>
           </button>
-          <el-breadcrumb separator="/" class="breadcrumb">
+          <el-breadcrumb v-show="!(isStudent && activeMenu === '/dashboard')" separator="/" class="breadcrumb">
             <el-breadcrumb-item :to="{ path: getLandingPath() }">首页</el-breadcrumb-item>
             <el-breadcrumb-item>{{ currentRouteTitle }}</el-breadcrumb-item>
           </el-breadcrumb>
+          <form v-if="isStudent && activeMenu === '/dashboard' && hasPermission('job:post:view')"
+                class="workspace-search" @submit.prevent="router.push({ path: '/job', query: { keyword: dashboardKeyword.trim() || undefined } })">
+            <el-input v-model="dashboardKeyword" maxlength="100" aria-label="搜索岗位" placeholder="搜索岗位 / 公司 / 技能" clearable />
+            <el-button native-type="submit" type="primary" round>搜索</el-button>
+          </form>
         </div>
 
         <div class="nav-right">
-          <el-badge v-if="canAccessPath('/chat')" :value="unreadTotal" :hidden="!unreadTotal"><el-button link type="primary" @click="router.push('/chat')">招聘消息</el-button></el-badge>
+          <el-badge v-if="canAccessPath('/chat')" :value="unreadTotal" :hidden="!unreadTotal"><el-button link type="primary" @click="router.push('/chat')"><el-icon><Bell /></el-icon><span>招聘消息</span></el-button></el-badge>
           <el-button v-if="canAccessPath('/file-demo')" link type="primary" @click="router.push('/file-demo')">文件传输演示</el-button>
           <el-tag effect="dark" type="primary" class="role-badge">
             {{ userSession.roles.map(r => roleNameMap[r.replace(/^ROLE_/i, '').toLowerCase()] || r).join(' / ') || '未分配角色' }}
@@ -81,13 +97,17 @@
 <script setup lang="ts">
 import { useChatConnection, unreadTotal } from "@/composables/useChatConnection"
 useChatConnection()
-import { ref, computed } from 'vue'
+import { ref, computed, provide, readonly, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { canAccessPath, getLandingPath } from '@/utils/permission'
 import { userSession, clearSession } from '@/store/user'
+import { getMyResume } from '@/api/resume'
+import { hasPermission } from '@/utils/permission'
 import {
-  Compass,
+  Bell,
+  QuestionFilled,
+  SwitchButton,
   DataAnalysis,
   Document,
   Briefcase,
@@ -120,10 +140,45 @@ const roleNameMap: Record<string, string> = {
 }
 
 // 菜单只按服务器实际授权过滤
-const menuList = computed(() => userSession.menus.filter(item => item.showInSidebar && canAccessPath(item.path)))
-
-// 当前激活菜单
+const isStudent = computed(() => userSession.roles.some(role => /^(role_)?student$/i.test(role)))
+const studentMenuOrder = ['/dashboard', '/job', '/resume', '/ai-interview', '/practice', '/chat', '/policy', '/interview']
+const menuList = computed(() => {
+  const menus = userSession.menus.filter(item => item.showInSidebar && canAccessPath(item.path))
+  if (!isStudent.value) return menus
+  const rank = (path: string) => {
+    const index = studentMenuOrder.indexOf(path)
+    return index < 0 ? studentMenuOrder.length : index
+  }
+  return menus.sort((a, b) => rank(a.path) - rank(b.path))
+})
 const activeMenu = computed(() => route.path)
+const dashboardKeyword = ref('')
+watch(activeMenu, () => { dashboardKeyword.value = '' })
+const activeIndex = computed(() => menuList.value.findIndex(item => item.path === activeMenu.value))
+const sidebarStyle = computed(() => ({
+  '--selected-index': activeIndex.value,
+  '--channel-height': activeIndex.value < 0 ? '0px' : 'var(--menu-row)',
+  '--join-radius': activeIndex.value < 0 ? '0px' : '36px'
+}))
+const resumeScore = ref<number | null>(null)
+provide("workspaceResumeScore", readonly(resumeScore))
+watch([() => isStudent.value && hasPermission('student:profile:view'), activeMenu],
+  async ([allowed], _, onCleanup) => {
+    let current = true
+    onCleanup(() => { current = false })
+    if (!allowed) {
+      resumeScore.value = null
+      return
+    }
+    if (route.path === '/resume' && resumeScore.value !== null) return
+    try {
+      const resume = await getMyResume()
+      if (current) resumeScore.value = resume?.integrityScore ?? null
+    } catch {
+      if (current) resumeScore.value = null
+    }
+  }, { immediate: true })
+
 // 当前路由标题
 const currentRouteTitle = computed(() => userSession.menus.find(menu => menu.path === route.path)?.title
   || (route.meta.title as string) || '工作台')
@@ -131,18 +186,8 @@ const currentRouteTitle = computed(() => userSession.menus.find(menu => menu.pat
 // 下拉菜单命令处理
 const handleCommand = (command: string) => {
   if (command === 'logout') {
-    ElMessageBox.confirm('确定要退出当前系统吗？', '提示', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      type: 'warning'
-    })
-      .then(() => {
-        // 完整清理登录态与 RBAC 缓存（与 Login.vue 写入的 key 一一对应）
-        clearSession()
-        ElMessage.success('已安全退出')
-        router.push('/login')
-      })
-      .catch(() => {})
+    clearSession()
+    void router.replace('/login')
   } else if (command === 'profile') {
     ElMessage.info('个人中心开发中')
   }
@@ -152,89 +197,111 @@ const handleCommand = (command: string) => {
 <style scoped>
 .app-layout {
   display: flex;
-  width: 100vw;
-  height: 100dvh;
+  box-sizing: border-box;
+  margin: 8px;
+  height: calc(100dvh - 16px);
+  border: 8px solid #12aaa5;
+  border-radius: 28px;
   overflow: hidden;
-  background: var(--page-background);
+  background: #fff;
 }
-
-/* 侧边栏 */
+.workspace-search { display: flex; gap: 8px; width: clamp(200px, 27vw, 360px); }
 .sidebar {
-  width: 220px;
-  height: 100%;
-  background-color: #fff;
-  border-right: 1px solid #dce8f6;
+  --menu-top: 82px;
+  --menu-row: 50px;
+  --channel-top: calc(var(--menu-top) + max(0, var(--selected-index)) * var(--menu-row));
+  position: relative;
+  isolation: isolate;
+  flex: 0 0 auto;
+  width: 236px;
   display: flex;
   flex-direction: column;
-  transition: width 0.28s ease;
-  user-select: none;
-  flex-shrink: 0;
+  overflow: auto;
+  scrollbar-width: none;
+  background: linear-gradient(#fff, #fff) right / calc(100% - 40px) 100% no-repeat,
+              linear-gradient(145deg, #0e9b9b, #17b8b0) top / 100% calc(100dvh - 32px) no-repeat;
+  transition: width .24s ease;
 }
-
-.sidebar.collapsed {
-  width: 64px;
+.sidebar.collapsed { width: 64px; }
+:global(body:has(.app-layout)) { overflow: hidden; }
+.sidebar-color {
+  position: absolute;
+  inset-inline: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(145deg, #0e9b9b, #17b8b0) no-repeat;
+  background-size: 100% calc(100dvh - 32px);
+  transition: top .24s ease, height .24s ease;
 }
-
+.sidebar-color-top {
+  top: 0;
+  height: var(--channel-top);
+  border-bottom-right-radius: var(--join-radius);
+}
+.sidebar-color-bottom {
+  top: calc(var(--channel-top) + var(--channel-height));
+  bottom: 0;
+  border-top-right-radius: var(--join-radius);
+  background-position: bottom;
+}
 .logo-area {
-  height: 60px;
+  flex: 0 0 var(--menu-top);
   display: flex;
   align-items: center;
-  padding: 0 20px;
-  gap: 12px;
-  background: #fff;
-  border-bottom: 1px solid var(--el-border-color-light);
-  flex-shrink: 0;
+  padding-inline: 18px;
+  gap: 10px;
+  color: #fff;
 }
-
-.logo-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: var(--el-color-primary-light-9);
-  font-size: 20px;
-  color: var(--el-color-primary);
-  flex-shrink: 0;
-}
-
-.logo-text {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--el-color-primary);
-  white-space: nowrap;
-  letter-spacing: 0.2px;
-}
-
+.logo-icon { flex: none; width: 27px; height: 27px; background: currentColor; mask: url(/image/brand-book.svg) center / contain no-repeat; }
+.logo-text { font-size: 26px; font-weight: 750; white-space: nowrap; }
+.logo-ai { color: #ffd84d; }
 .menu-vertical {
-  flex: 1;
-  border-right: none;
-  min-height: 0;
-  overflow-y: auto;
-  padding-block: 12px;
+  width: 100%;
+  flex-shrink: 0;
+  border: 0;
+  --el-menu-bg-color: transparent;
+  --el-menu-hover-bg-color: #ffffff21;
+  --el-menu-text-color: #f1ffff;
+  --el-menu-active-color: #087e7e;
 }
-
 :deep(.el-menu-item) {
-  margin: 4px 10px;
-  border-radius: 9px;
-  height: 44px;
+  margin-inline-start: 10px;
+  border-radius: 28px 0 0 28px;
+  height: var(--menu-row);
+  line-height: var(--menu-row);
+  font-size: 17px;
 }
-
-:deep(.el-menu-item:hover) {
-  background: var(--page-background) !important;
-  color: var(--el-color-primary) !important;
+:deep(.el-menu-item.is-active) { background: #fff; font-weight: 700; }
+.sidebar.collapsed :deep(.el-menu-item) { margin-inline-start: 0; }
+.sidebar-footer {
+  margin-top: auto;
+  padding: 12px;
+  color: #fff;
 }
-
-:deep(.el-menu-item.is-active) {
-  background: var(--el-color-primary-light-9) !important;
-  font-weight: 650;
+.sidebar-footer > button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 9px;
+  cursor: pointer;
 }
-:deep(.el-menu-item.is-active::before) {
-  content: '';
-  position: absolute;
-  inset: 12px auto 12px 0;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--brand-blue);
+.sidebar-resume {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 11px;
+  margin-bottom: 8px;
+  background: #ffffff26;
+  border-radius: 18px;
 }
+.sidebar-resume p { margin: 4px 0 0; font-size: 14px; }
+.sidebar-score { color: #fff; font-size: 20px; }
+.optimize { grid-column: 1 / -1; justify-self: end; background: #ffd84d; border: 0; color: #16233f; }
 
 /* 右侧主体 */
 .main-container {
@@ -292,7 +359,7 @@ const handleCommand = (command: string) => {
 }
 
 .role-badge {
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .user-profile {
@@ -334,6 +401,6 @@ const handleCommand = (command: string) => {
   .username { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sidebar { transition: none; }
+  .sidebar, .sidebar-color { transition: none; }
 }
 </style>

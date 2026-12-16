@@ -1,135 +1,140 @@
 <template>
-  <div class="register-container">
-    <div class="bg-decoration">
-      <div class="blob blob-1"></div>
-      <div class="blob blob-2"></div>
-    </div>
-
-    <div class="register-card">
-      <div class="header">
-        <h1 class="title">新用户注册</h1>
-        <p class="subtitle">AI大学生就业服务系统 · 人间寻宝司</p>
-      </div>
-
-      <!-- 四类角色切换 -->
-      <div class="role-switcher">
-        <div
-          v-for="r in roles"
-          :key="r.value"
-          class="role-item"
-          :class="{ active: form.role === r.value }"
-          @click="changeRole(r.value)"
-        >
-          {{ r.label }}
-        </div>
-      </div>
-
-      <el-form ref="formRef" :model="form" :rules="rules" size="large" @keyup.enter="handleRegister">
-        <!-- 通用基础字段 -->
-        <el-form-item prop="username">
-          <el-input v-model="form.username" placeholder="请输入用户名 / 账号" :prefix-icon="User" clearable />
-        </el-form-item>
-        <el-form-item prop="realName">
-          <el-input v-model="form.realName" :placeholder="getRealNamePlaceholder()" :prefix-icon="Postcard" clearable />
-        </el-form-item>
-        <el-form-item prop="password">
-          <el-input v-model="form.password" type="password" placeholder="设置密码（不少于 6 位）" :prefix-icon="Lock" show-password />
-        </el-form-item>
-        <el-form-item prop="confirmPassword">
-          <el-input v-model="form.confirmPassword" type="password" placeholder="再次确认密码" :prefix-icon="Lock" show-password />
-        </el-form-item>
-
-        <!-- 邮箱验证：注册后该邮箱也可直接用于邮箱验证码登录 -->
-        <el-form-item prop="email">
-          <el-input
-            v-model="form.email"
-            placeholder="请输入邮箱，用于接收注册验证码"
-            :prefix-icon="Message"
-            clearable
-          />
-        </el-form-item>
-
-        <el-form-item prop="captchaCode">
-          <div class="code-row">
-            <el-input v-model="form.captchaCode" placeholder="图形验证码" maxlength="4" />
-            <img
-              v-if="captchaImg"
-              class="captcha-img"
-              :src="captchaImg"
-              alt="图形验证码，点击刷新"
-              title="看不清？点击刷新"
-              @click="refreshCaptcha"
-            />
-            <el-button
-              class="send-btn"
-              :disabled="countdown > 0 || sendingCode"
-              :loading="sendingCode"
-              @click="handleSendEmailCode"
-            >
-              {{ countdown > 0 ? countdown + 's 后重发' : '获取邮箱验证码' }}
-            </el-button>
+  <div class="auth-page">
+    <div class="auth-frame">
+      <aside class="auth-brand" aria-label="职达AI">
+        <div class="auth-wordmark">职达<span>AI</span></div>
+        <p class="auth-tagline">AI 陪你走完<br />求职每一步</p>
+        <span class="auth-accent" aria-hidden="true"></span>
+        <p class="auth-features">改简历 · 练面试 · 收回复</p>
+        <p class="auth-roles">学生 / 辅导员 / 企业HR<br />院系管理员 / 总权限管理员</p>
+      </aside>
+      <main class="auth-panel">
+        <div class="register-card">
+          <div class="header">
+            <h1 class="title">创建账号</h1>
           </div>
-        </el-form-item>
 
-        <el-form-item prop="emailCode">
-          <el-input
-            v-model="form.emailCode"
-            placeholder="请输入邮箱收到的 6 位验证码"
-            maxlength="6"
-            :prefix-icon="Key"
-            clearable
-          />
-        </el-form-item>
+          <!-- 四类角色切换 -->
+          <div class="role-switcher">
+            <div
+              v-for="r in roles"
+              :key="r.value"
+              class="role-item"
+              :class="{ active: form.role === r.value }"
+              @click="changeRole(r.value)"
+            >
+              {{ r.label }}
+            </div>
+          </div>
 
-        <!-- 1. 学生专属字段 -->
-        <template v-if="form.role === 'student'">
-          <el-form-item prop="studentId">
-            <el-input v-model="form.studentId" placeholder="请输入学号（8位数字）" :prefix-icon="Collection" clearable />
-          </el-form-item>
-          <el-form-item prop="major">
-            <el-input v-model="form.major" placeholder="请输入专业（如：软件工程）" :prefix-icon="Reading" clearable />
-          </el-form-item>
-        </template>
+          <el-form ref="formRef" :model="form" :rules="rules" size="large" @keyup.enter="handleRegister">
+            <!-- 通用基础字段 -->
+            <el-form-item prop="username">
+              <el-input v-model="form.username" placeholder="请输入用户名 / 账号" :prefix-icon="User" clearable />
+            </el-form-item>
+            <el-form-item prop="realName">
+              <el-input v-model="form.realName" :placeholder="getRealNamePlaceholder()" :prefix-icon="Postcard" clearable />
+            </el-form-item>
+            <el-form-item prop="password">
+              <el-input v-model="form.password" type="password" placeholder="设置密码（不少于 6 位）" :prefix-icon="Lock" show-password />
+            </el-form-item>
+            <el-form-item prop="confirmPassword">
+              <el-input v-model="form.confirmPassword" type="password" placeholder="再次确认密码" :prefix-icon="Lock" show-password />
+            </el-form-item>
 
-        <!-- 2. 辅导员专属字段 -->
-        <template v-else-if="form.role === 'counselor'">
-          <el-form-item prop="teacherId">
-            <el-input v-model="form.teacherId" placeholder="请输入教工号" :prefix-icon="Collection" clearable />
-          </el-form-item>
-          <el-form-item prop="department">
-            <el-input v-model="form.department" placeholder="所带院系 / 班级（如：信息工程学院）" :prefix-icon="OfficeBuilding" clearable />
-          </el-form-item>
-        </template>
+            <!-- 邮箱验证：注册后该邮箱也可直接用于邮箱验证码登录 -->
+            <el-form-item prop="email">
+              <el-input
+                v-model="form.email"
+                placeholder="请输入邮箱，用于接收注册验证码"
+                :prefix-icon="Message"
+                clearable
+              />
+            </el-form-item>
 
-        <!-- 3. 企业HR专属字段 -->
-        <template v-else-if="form.role === 'hr'">
-          <el-form-item prop="company">
-            <el-input v-model="form.company" placeholder="请输入所属企业全称" :prefix-icon="OfficeBuilding" clearable />
-          </el-form-item>
-          <el-form-item prop="industry">
-            <el-input v-model="form.industry" placeholder="所属行业（如：互联网/金融）" :prefix-icon="Briefcase" clearable />
-          </el-form-item>
-        </template>
+            <el-form-item prop="captchaCode">
+              <div class="code-row">
+                <el-input v-model="form.captchaCode" placeholder="图形验证码" maxlength="4" />
+                <img
+                  v-if="captchaImg"
+                  class="captcha-img"
+                  :src="captchaImg"
+                  alt="图形验证码，点击刷新"
+                  title="看不清？点击刷新"
+                  @click="refreshCaptcha"
+                />
+                <el-button
+                  class="send-btn"
+                  :disabled="countdown > 0 || sendingCode"
+                  :loading="sendingCode"
+                  @click="handleSendEmailCode"
+                >
+                  {{ countdown > 0 ? countdown + 's 后重发' : '获取邮箱验证码' }}
+                </el-button>
+              </div>
+            </el-form-item>
 
-        <!-- 4. 院系管理员专属字段 -->
-        <template v-else-if="form.role === 'admin'">
-          <el-form-item prop="adminCode">
-            <el-input v-model="form.adminCode" placeholder="请输入管理员注册邀请码" :prefix-icon="Lock" clearable />
-          </el-form-item>
-          <el-form-item prop="department">
-            <el-input v-model="form.department" placeholder="管辖院系（如：计算机学院）" :prefix-icon="OfficeBuilding" clearable />
-          </el-form-item>
-        </template>
-      </el-form>
+            <el-form-item prop="emailCode">
+              <el-input
+                v-model="form.emailCode"
+                placeholder="请输入邮箱收到的 6 位验证码"
+                maxlength="6"
+                :prefix-icon="Key"
+                clearable
+              />
+            </el-form-item>
 
-      <el-button type="primary" class="submit-btn" :loading="loading" @click="handleRegister">
-        {{ loading ? '正在注册...' : '立即注册并完成认证' }}
-      </el-button>
+            <!-- 1. 学生专属字段 -->
+            <template v-if="form.role === 'student'">
+              <el-form-item prop="studentId">
+                <el-input v-model="form.studentId" placeholder="请输入学号（8位数字）" :prefix-icon="Collection" clearable />
+              </el-form-item>
+              <el-form-item prop="major">
+                <el-input v-model="form.major" placeholder="请输入专业（如：软件工程）" :prefix-icon="Reading" clearable />
+              </el-form-item>
+            </template>
 
-      <div class="footer">
-        已有账号？
-        <el-link type="primary" :underline="false" @click="$router.push('/login')">直接登录</el-link>
-      </div>
+            <!-- 2. 辅导员专属字段 -->
+            <template v-else-if="form.role === 'counselor'">
+              <el-form-item prop="teacherId">
+                <el-input v-model="form.teacherId" placeholder="请输入教工号" :prefix-icon="Collection" clearable />
+              </el-form-item>
+              <el-form-item prop="department">
+                <el-input v-model="form.department" placeholder="所带院系 / 班级（如：信息工程学院）" :prefix-icon="OfficeBuilding" clearable />
+              </el-form-item>
+            </template>
+
+            <!-- 3. 企业HR专属字段 -->
+            <template v-else-if="form.role === 'hr'">
+              <el-form-item prop="company">
+                <el-input v-model="form.company" placeholder="请输入所属企业全称" :prefix-icon="OfficeBuilding" clearable />
+              </el-form-item>
+              <el-form-item prop="industry">
+                <el-input v-model="form.industry" placeholder="所属行业（如：互联网/金融）" :prefix-icon="Briefcase" clearable />
+              </el-form-item>
+            </template>
+
+            <!-- 4. 院系管理员专属字段 -->
+            <template v-else-if="form.role === 'admin'">
+              <el-form-item prop="adminCode">
+                <el-input v-model="form.adminCode" placeholder="请输入管理员注册邀请码" :prefix-icon="Lock" clearable />
+              </el-form-item>
+              <el-form-item prop="department">
+                <el-input v-model="form.department" placeholder="管辖院系（如：计算机学院）" :prefix-icon="OfficeBuilding" clearable />
+              </el-form-item>
+            </template>
+          </el-form>
+
+          <el-button type="primary" class="submit-btn" :loading="loading" @click="handleRegister">
+            {{ loading ? '正在注册...' : '立即注册并完成认证' }}
+          </el-button>
+
+          <div class="footer">
+            已有账号？
+            <el-link type="primary" :underline="false" @click="$router.push('/login')">直接登录</el-link>
+          </div>
+        </div>
+      </main>
     </div>
   </div>
 </template>
@@ -337,82 +342,6 @@ const handleRegister = async () => {
 </script>
 
 <style scoped>
-.register-container {
-  position: relative;
-  width: 100vw;
-  height: 100vh;
-  min-height: 720px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow-y: auto;
-  background: var(--el-color-primary);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-}
-
-.bg-decoration {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.blob {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.5;
-}
-
-.blob-1 {
-  width: 380px;
-  height: 380px;
-  background: #ff6ec4;
-  top: -80px;
-  left: -80px;
-}
-
-.blob-2 {
-  width: 440px;
-  height: 440px;
-  background: #4facfe;
-  bottom: -100px;
-  right: -80px;
-}
-
-.register-card {
-  box-sizing: border-box;
-  max-width: calc(100vw - 28px);
-  position: relative;
-  z-index: 10;
-  width: 440px;
-  margin: 30px 0;
-  padding: 34px 36px 26px;
-  background: rgba(255, 255, 255, 0.96);
-  border-radius: 18px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
-  backdrop-filter: blur(20px);
-}
-
-.header {
-  text-align: center;
-  margin-bottom: 20px;
-}
-
-.title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 700;
-  color: #2c3e50;
-  letter-spacing: 2px;
-}
-
-.subtitle {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: #909399;
-}
-
 .role-switcher {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -502,3 +431,4 @@ const handleRegister = async () => {
   color: #909399;
 }
 </style>
+<style src="./auth-shell.css"></style>

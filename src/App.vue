@@ -1,42 +1,50 @@
 <template>
-  <router-view />
+  <EntrySplash v-if="showSplash && route.path === '/login'" @finish="showSplash = false" />
+  <router-view v-else />
 </template>
 
-<script setup lang="ts"></script>
+<script setup lang="ts">
+import { ref } from 'vue'
+import { useRoute } from 'vue-router'
+import EntrySplash from '@/components/EntrySplash.vue'
+
+const route = useRoute()
+const showSplash = ref(!localStorage.getItem('token'))
+</script>
 
 <style>
 :root {
-  --page-background: #F4F6FA;
+  --page-background: #F0F8F8;
   --surface: #FFFFFF;
-  --workspace-panel-border: #EDF0F4;
-  --workspace-panel-radius: 16px;
+  --workspace-panel-border: #E8F0F0;
+  --workspace-panel-radius: 20px;
   --workspace-gap: 14px;
   --page-padding: 18px;
   --card-padding: 17px 18px;
   --card-hover-shadow: 0 8px 22px rgba(29, 43, 69, .07);
-  --brand-blue: #2F6FED;
-  --ai-teal: #00B8A9;
+  --brand-blue: #087F80;
+  --ai-teal: #17B8B0;
   --teal-text: #009E90;
   --warning-orange: #F2542D;
-  --title-color: #1D2B45;
+  --title-color: #16233F;
   --body-color: #5B6B82;
   --muted-color: #93A1B5;
   --tint-blue: #EAF1FE;
   --tint-teal: #E9F8F6;
   --tint-orange: #FFF1EC;
-  --text-page: 22px;
-  --text-card: 16px;
+  --text-page: 36px;
+  --text-card: 20px;
   --text-list: 15.5px;
-  --text-body: 13.5px;
-  --text-caption: 12px;
-  --text-metric: 25px;
+  --text-body: 16px;
+  --text-caption: 14px;
+  --text-metric: 34px;
   --el-color-primary: var(--brand-blue);
-  --el-color-primary-light-3: #6D9AF2;
-  --el-color-primary-light-5: #97B7F6;
-  --el-color-primary-light-7: #C1D4FA;
-  --el-color-primary-light-8: #D5E2FB;
-  --el-color-primary-light-9: var(--tint-blue);
-  --el-color-primary-dark-2: #2659BE;
+  --el-color-primary-light-3: #35A4A4;
+  --el-color-primary-light-5: #75C4C4;
+  --el-color-primary-light-7: #A7DBDB;
+  --el-color-primary-light-8: #CDEDED;
+  --el-color-primary-light-9: var(--tint-teal);
+  --el-color-primary-dark-2: #066C6C;
   --el-color-success: var(--teal-text);
   --el-color-success-light-9: var(--tint-teal);
   --el-color-warning: var(--warning-orange);
@@ -93,7 +101,7 @@ body {
   transform: translateY(-1px);
 }
 .workspace-content .el-tag {
-  --el-tag-border-radius: 6px;
+  --el-tag-border-radius: 999px;
   font-size: var(--text-caption);
 }
 .workspace-content .el-tag--info.el-tag--light {
@@ -114,7 +122,7 @@ body {
 }
 
 .el-dialog {
-  --el-dialog-border-radius: 16px;
+  --el-dialog-border-radius: 20px;
 }
 
 .el-dialog__title { font-weight: 700; }
