@@ -116,13 +116,12 @@
 
             <!-- 4. 院系管理员专属字段 -->
             <template v-else-if="form.role === 'admin'">
-              <el-form-item prop="adminCode">
-                <el-input v-model="form.adminCode" placeholder="请输入管理员注册邀请码" :prefix-icon="Lock" clearable />
-              </el-form-item>
+
               <el-form-item prop="department">
                 <el-input v-model="form.department" placeholder="管辖院系（如：计算机学院）" :prefix-icon="OfficeBuilding" clearable />
               </el-form-item>
             </template>
+            <p v-if="form.role !== 'student'">该身份仅向管理员预先批准的邮箱开放。</p>
           </el-form>
 
           <el-button type="primary" class="submit-btn" :loading="loading" @click="handleRegister">
@@ -255,7 +254,7 @@ const form = reactive({
   department: '',
   company: '',
   industry: '',
-  adminCode: ''
+
 })
 
 const changeRole = (roleValue: string) => {
@@ -308,7 +307,7 @@ const rules: FormRules = {
   department: [{ required: true, message: '院系信息不能为空', trigger: 'blur' }],
   company: [{ required: true, message: '企业全称不能为空', trigger: 'blur' }],
   industry: [{ required: true, message: '所属行业不能为空', trigger: 'blur' }],
-  adminCode: [{ required: true, message: '管理员注册必须输入校验码', trigger: 'blur' }]
+
 }
 
 const handleRegister = async () => {

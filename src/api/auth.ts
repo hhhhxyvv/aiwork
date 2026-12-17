@@ -1,5 +1,6 @@
 // src/api/auth.ts
 import request from '@/utils/request'
+import { encryptRegistration } from '@/utils/registrationCrypto'
 import { mockOrReal } from './_mock'
 import type { LoginParams, LoginResult } from './types'
 
@@ -84,7 +85,10 @@ export function login(params: LoginParams) {
 export function register(data: any) {
   return mockOrReal(
     () => ({ success: true, message: '注册成功(Mock)' }),
-    () => request.post('/auth/register', data)
+    async () => {
+      const encoded = await request.get('/auth/public-key') as unknown as string
+      return request.post('/auth/register', await encryptRegistration(encoded, data))
+    }
   )
 }
 

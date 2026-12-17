@@ -57,8 +57,10 @@ export function uploadResume(file: File) {
       integrityScore: 72,
       sourceType: 1
     }),
-    () => {
+    async () => {
+      const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
       const formData = new FormData()
+      formData.append('sha256', Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join(''))
       formData.append('file', file)
       return request.post('/resume/upload', formData)
     }
