@@ -1,18 +1,44 @@
 <template>
-  <EntrySplash v-if="showSplash && route.path === '/login'" @finish="showSplash = false" />
-  <router-view v-else />
+  <Transition name="entry-handoff" :css="animateLogin">
+    <EntrySplash v-if="showSplash && route.path === '/login'" @finish="finishSplash" />
+  </Transition>
+  <router-view v-if="!showSplash || route.path !== '/login'"
+               :class="{ 'entry-login-reveal': animateLogin && route.path === '/login' }" />
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import EntrySplash from '@/components/EntrySplash.vue'
 
 const route = useRoute()
 const showSplash = ref(!localStorage.getItem('token'))
+const animateLogin = ref(false)
+watch(() => route.path, path => { if (path !== '/login') animateLogin.value = false })
+
+function finishSplash(automatic: boolean) {
+  animateLogin.value = automatic && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  showSplash.value = false
+}
 </script>
 
 <style>
+.entry-handoff-leave-active {
+  z-index: 100;
+  pointer-events: none;
+  transition: opacity 180ms ease-out;
+}
+.entry-handoff-leave-to { opacity: 0; }
+.entry-login-reveal .auth-frame { animation: entry-login-in 280ms ease-out both; }
+@keyframes entry-login-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .entry-handoff-leave-active { transition: none; }
+  .entry-login-reveal .auth-frame { animation: none; }
+}
+
 :root {
   --page-background: #F0F8F8;
   --surface: #FFFFFF;

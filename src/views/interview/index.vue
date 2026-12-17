@@ -133,47 +133,69 @@
           <li aria-current="step">面试准备</li><li>模拟问答</li><li>评估报告</li>
         </ol>
         <div class="prep-grid">
-          <div>
+          <div class="prep-camera-column">
             <div class="prep-preview">
               <video v-show="cameraPreview" ref="previewVideoRef" autoplay playsinline muted></video>
               <span v-if="!cameraPreview">摄像头尚未开启</span>
             </div>
             <p class="prep-note">摄像头画面仅在本机预览</p>
           </div>
-          <el-card shadow="never" class="prep-card">
-            <div class="prep-person">
-              <slot name="interviewer-avatar"><span class="prep-avatar" aria-hidden="true">AI</span></slot>
-              <div><h2>AI 面试官</h2><p>将根据你的简历内容提问。</p></div>
+          <div class="prep-settings-column">
+            <div class="prep-pet">
+              <slot name="interviewer-avatar" :speaking="false" :mouth-open="0" :volume="0">
+                <img class="interviewer-pet" :src="interviewerPetUrl" alt="AI 面试官桌宠" draggable="false" />
+              </slot>
+              <p>面试官会根据你的简历和练习岗位提问。</p>
             </div>
-            <h3>设备检查</h3>
-            <div v-for="device in devices" :key="device.kind" class="prep-device">
-              <span>{{ device.label }}</span>
-              <el-tag :type="device.status === '正常' ? 'success' : device.status === '异常' ? 'danger' : 'info'">{{ device.status }}</el-tag>
-              <template v-if="device.status === '异常'">
-                <span class="prep-note">{{ device.error }}</span>
-                <el-button link type="primary" :disabled="checking" @click="checkDevices([device])">重试</el-button>
-              </template>
-            </div>
-            <el-button class="prep-full" :loading="checking" :disabled="starting" @click="checkDevices(devices)">检测设备</el-button>
-            <div class="prep-options">
-              <strong>出题依据：你的简历</strong>
-              <p v-if="resumeReady && resume?.integrityScore != null" class="prep-note">简历完整度 {{ resume.integrityScore }} 分</p>
-              <p v-if="resumeLoading" class="prep-note">正在读取简历…</p>
-              <p v-else-if="resumeFailed" class="prep-note">简历读取失败 <el-button link type="primary" @click="loadResume">重试</el-button></p>
-              <p v-else-if="!resumeReady" class="prep-note">请先填写简历正文 <router-link to="/resume">去简历中心</router-link></p>
-              <div class="prep-difficulty" role="group" aria-label="面试难度">
-                <button v-for="level in levels" :key="level" type="button" :aria-pressed="difficulty === level" @click="difficulty = level">{{ level }}</button>
+            <el-card shadow="never" class="prep-card">
+              <h3>设备检查</h3>
+              <div v-for="device in devices" :key="device.kind" class="prep-device">
+                <span>{{ device.label }}</span>
+                <el-tag :type="device.status === '正常' ? 'success' : device.status === '异常' ? 'danger' : 'info'">{{ device.status }}</el-tag>
+                <template v-if="device.status === '异常'">
+                  <span class="prep-note">{{ device.error }}</span>
+                  <el-button link type="primary" :disabled="checking" @click="checkDevices([device])">重试</el-button>
+                </template>
               </div>
+              <el-button class="prep-full" :loading="checking" :disabled="starting" @click="checkDevices(devices)">检测设备</el-button>
+              <div class="prep-options">
+                <label for="practice-job">本次练习岗位</label>
+                <select id="practice-job" v-model="selectedApplication" class="prep-job" :disabled="starting || jobsLoading">
+                  <option :value="null">通用简历练习</option>
+                  <option v-for="job in practiceJobs" :key="job.applicationId" :value="job.applicationId">{{ job.jobTitle }}</option>
+                </select>
+                <p v-if="jobsLoading" class="prep-note">正在读取已投递岗位…</p>
+                <p v-else-if="jobsFailed" class="prep-note">岗位读取失败 <el-button link type="primary" @click="loadPracticeJobs">重试</el-button></p>
+                <p v-else-if="!practiceJobs.length" class="prep-note">你还没有投递岗位，可以先用简历练习。</p>
+                <strong>{{ selectedApplication ? '出题依据：你的简历和岗位要求' : '出题依据：你的简历' }}</strong>
+                <p v-if="resumeReady && resume?.integrityScore != null" class="prep-note">简历完整度 {{ resume.integrityScore }} 分</p>
+                <p v-if="resumeLoading" class="prep-note">正在读取简历…</p>
+                <p v-else-if="resumeFailed" class="prep-note">简历读取失败 <el-button link type="primary" @click="loadResume">重试</el-button></p>
+                <p v-else-if="!resumeReady" class="prep-note">请先填写简历正文 <router-link to="/resume">去简历中心</router-link></p>
+                <div class="prep-difficulty" role="group" aria-label="面试难度">
+                  <button v-for="level in levels" :key="level" type="button" :disabled="starting" :aria-pressed="difficulty === level" @click="difficulty = level">{{ level }}</button>
+                </div>
+              </div>
+              <div class="prep-voice">
+                <label for="interview-voice">面试官音色</label>
+                <div class="prep-voice-controls">
+                  <select id="interview-voice" v-model="voicePreference" class="prep-job" :disabled="starting">
+                    <option value="male">云希 · 男声</option>
+                    <option value="female">晓晓 · 女声</option>
+                  </select>
+                  <el-button :disabled="starting" @click="previewVoice">{{ (speechLoading || isSpeaking) ? '停止试听' : '试听' }}</el-button>
+                </div>
+              </div>
+              <el-button class="prep-full" type="primary" :loading="starting"
+                         :disabled="!resumeReady || jobsLoading || checking || devices.some(device => device.status !== '正常')"
+                         @click="startInterview">{{ starting ? (speechPreparation || '正在生成面试题…') : '开始模拟面试' }}</el-button>
+            </el-card>
+            <div class="prep-tips">
+              <div><strong>环境安静</strong><p>减少背景噪音和干扰。</p></div>
+              <div><strong>正对镜头</strong><p>确保面部居中、光线充足。</p></div>
+              <div><strong>准备项目经历</strong><p>梳理你的职责和实际成果。</p></div>
             </div>
-            <el-button class="prep-full" type="primary" :loading="starting"
-                       :disabled="!resumeReady || checking || devices.some(device => device.status !== '正常')"
-                       @click="startInterview">开始模拟面试</el-button>
-          </el-card>
-        </div>
-        <div class="prep-tips">
-          <div><strong>环境安静</strong><p>减少背景噪音和干扰。</p></div>
-          <div><strong>正对镜头</strong><p>确保面部居中、光线充足。</p></div>
-          <div><strong>准备项目经历</strong><p>梳理你的职责和实际成果。</p></div>
+          </div>
         </div>
       </div>
       <div v-else-if="!isInterviewing" class="student-center">
@@ -184,47 +206,47 @@
         </el-card>
       </div>
 
-      <!-- 正在视频通话实战界面 -->
-      <div v-else class="video-room">
-        <!-- 考生全屏主画面 -->
-        <video ref="videoRef" autoplay playsinline muted class="camera-stream"></video>
+      <Teleport v-else to="body" :disabled="mode !== 'simulation'">
+        <section class="video-room" :class="{ 'video-room-fullscreen': mode === 'simulation' }" aria-label="AI 模拟面试通话">
+          <header class="room-header">
+            <strong>AI 模拟面试</strong>
+            <span class="room-progress">第 {{ currentQuestionIndex + 1 }} / {{ questionList.length }} 题</span>
+            <span class="room-timer">作答剩余 {{ countdown }} 秒</span>
+          </header>
 
-        <!-- 右上角：AI 面试官画中画浮窗 -->
-        <div class="ai-pip-box">
-          <div class="ai-avatar">🤖</div>
-          <div class="ai-info">
-            <div class="ai-name">AI 智能面试官</div>
-            <div class="ai-status">
-              <span class="dot"></span> 正在提问 / 实时评估中
+          <div class="room-stage">
+            <video ref="videoRef" autoplay playsinline muted class="camera-stream" aria-label="你的摄像头画面"></video>
+            <span class="room-self">你的画面</span>
+            <div class="room-pet">
+              <slot name="interviewer-avatar" :speaking="isSpeaking" :mouth-open="0" :volume="0">
+                <img class="interviewer-pet" :src="interviewerPetUrl" alt="AI 面试官桌宠" draggable="false" />
+              </slot>
+              <span class="room-interviewer-status">{{ isSpeaking ? '面试官正在提问' : '面试官' }}</span>
             </div>
           </div>
-        </div>
 
-        <!-- 顶部面试状态条 -->
-        <div class="room-header">
-          <el-tag type="danger" effect="dark" round>🔴 录制中</el-tag>
-          <span class="room-title">第 {{ currentQuestionIndex + 1 }} / {{ questionList.length }} 题：{{ currentQuestion }}</span>
-          <el-tag type="warning" effect="dark">作答倒计时: {{ countdown }}s</el-tag>
-        </div>
-
-        <!-- 底部字幕与控制条 -->
-        <div class="room-footer">
-          <div class="subtitle-box">
-            <div class="sub-label">【AI 提问】</div>
-            <div class="sub-text">{{ currentQuestion }}</div>
-          </div>
-          <div class="ctrl-btns">
-            <el-button v-permission="'interview:practice:use'" type="primary" @click="nextQuestion">
-              {{ currentQuestionIndex < questionList.length - 1 ? '回答完毕 (下一题)' : '完成面试提交报告' }}
-            </el-button>
-            <el-button type="danger" @click="stopInterview">结束并退出面试</el-button>
-          </div>
-        </div>
-      </div>
+          <footer class="room-footer">
+            <div class="subtitle-box">
+              <div class="sub-label">{{ speechLoading ? '正在生成语音…' : '面试官提问' }}</div>
+              <div class="sub-text">{{ currentQuestion }}</div>
+            </div>
+            <div class="ctrl-btns">
+              <el-button v-if="mode === 'simulation'" :disabled="speechLoading || isSpeaking" @click="speakQuestion(currentQuestion, currentQuestionIndex, true)">重播提问</el-button>
+              <el-button plain type="danger" @click="stopInterview">结束并退出面试</el-button>
+              <el-button v-permission="'interview:practice:use'" type="primary" @click="nextQuestion">
+                {{ currentQuestionIndex < questionList.length - 1 ? '答完了，下一题' : '完成面试，查看报告' }}
+              </el-button>
+            </div>
+          </footer>
+        </section>
+      </Teleport>
 
       <!-- AI 五维评分报告看板（新契约：roundScore / logicScore / completenessScore / expressionScore / realtimeFeedback） -->
       <el-dialog v-model="reportVisible" title="AI 模拟面试评估报告" width="620px" :close-on-click-modal="false">
-        <div class="report-grid">
+        <el-alert v-if="reportError" :title="reportError" type="error" :closable="false" show-icon />
+        <p v-else-if="reportLoading">正在读取已保存的面试评分…</p>
+        <template v-else-if="report">
+          <div class="report-grid">
           <div class="score-card main">
             <div class="score-num">{{ report.roundScore }}</div>
             <div class="score-label">综合得分</div>
@@ -243,10 +265,12 @@
           </div>
         </div>
         <div class="feedback-box">
-          <div class="feedback-title">AI 详细评语</div>
+          <div class="feedback-title">模型评分记录</div>
           <div class="feedback-text">{{ report.realtimeFeedback }}</div>
         </div>
+        </template>
         <template #footer>
+          <el-button v-if="reportError" :loading="reportLoading" @click="loadReport">重试读取报告</el-button>
           <el-button type="primary" @click="reportVisible = false">完成并退出</el-button>
         </template>
       </el-dialog>
@@ -257,12 +281,14 @@
 <script setup lang="ts">
 import { hasPermission, hasAnyPermission } from '@/utils/permission'
 
-import { computed, ref, onBeforeUnmount, nextTick, watch } from 'vue'
+import { computed, ref, onBeforeUnmount, onMounted, nextTick, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { finishInterview } from '@/api/interview'
+import { finishInterview, getInterviewSpeech, type InterviewVoice, listInterviewPracticeJobs, prepareInterviewQuestions, type InterviewPracticeJob, type InterviewDifficulty } from '@/api/interview'
+import { useRoute } from 'vue-router'
 import { getMyResume } from '@/api/resume'
 import type { InterviewRecord, ResumeVO } from '@/api/types'
 
+const route = useRoute()
 const { mode } = defineProps<{ mode?: 'simulation' | 'management' }>()
 
 
@@ -292,6 +318,8 @@ const exportLedger = () => ElMessage.success('就业帮扶台账 Excel 导出成
 const talkStudent = (row: any) => { row.talked = true; ElMessage.success(`已发起对 ${row.name} 的帮扶约谈并计入台账`) }
 
 // ================= 4. 学生实战视频面试核心逻辑 =================
+const isSpeaking = ref(false)
+let speakingUtterance: SpeechSynthesisUtterance | null = null
 const isInterviewing = ref(false)
 const videoRef = ref<HTMLVideoElement | null>(null)
 let mediaStream: MediaStream | null = null
@@ -314,20 +342,143 @@ const currentQuestion = ref(questionList.value[0])
 const countdown = ref(60)
 let timer: any = null
 
-// 语音播报方法 (Web Speech API)
-const speakQuestion = (text: string) => {
-  if ('speechSynthesis' in window) {
-    window.speechSynthesis.cancel()
-    const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = 'zh-CN'
-    utterance.rate = 1.0
-    window.speechSynthesis.speak(utterance)
+const interviewerPetUrl = `${import.meta.env.BASE_URL}image/interviewer-pet.png`
+const speechAvailable = typeof window !== 'undefined' && 'speechSynthesis' in window
+const voicePreference = ref<InterviewVoice>(window.localStorage.getItem('interview-voice-uri') === 'female' ? 'female' : 'male')
+const speechLoading = ref(false)
+const speechPreparation = ref('')
+let speechRequest: AbortController | null = null
+let questionAudio: HTMLAudioElement | null = null
+let interviewSpeechSession: AbortController | null = null
+const questionSpeech = new Map<number, Promise<string | null>>()
+
+watch(voicePreference, value => {
+  cancelSpeech()
+  window.localStorage.setItem('interview-voice-uri', value)
+})
+
+function cancelSpeech() {
+  speechRequest?.abort()
+  speechRequest = null
+  questionAudio?.pause()
+  questionAudio = null
+  speechLoading.value = false
+  if (speakingUtterance) window.speechSynthesis.cancel()
+  speakingUtterance = null
+  isSpeaking.value = false
+}
+
+function resetQuestionSpeech() {
+  interviewSpeechSession?.abort()
+  interviewSpeechSession = null
+  questionSpeech.clear()
+}
+
+function prepareQuestionSpeech(index: number) {
+  const session = interviewSpeechSession
+  const text = questionList.value[index]
+  if (!session || !text) return
+  const existing = questionSpeech.get(index)
+  if (existing) return existing
+  const pending = getInterviewSpeech(voicePreference.value, text, session.signal, true).catch(() => {
+    if (interviewSpeechSession === session) questionSpeech.delete(index)
+    return null
+  })
+  questionSpeech.set(index, pending)
+  return pending
+}
+
+async function playInterviewSpeech(text: string, index?: number, retry = false) {
+  const prepared = index === undefined ? undefined : questionSpeech.get(index)
+  if (index !== undefined && !prepared && !retry) return
+  const controller = new AbortController()
+  speechRequest = controller
+  speechLoading.value = true
+  try {
+    const wav = index === undefined
+      ? await getInterviewSpeech(voicePreference.value, text, controller.signal)
+      : await (prepared ?? prepareQuestionSpeech(index))
+    if (controller.signal.aborted) return
+    if (!wav) {
+      ElMessage.warning('本题语音暂未生成，请点击重播提问重试')
+      return
+    }
+    const audio = new Audio(`data:audio/wav;base64,${wav}`)
+    questionAudio = audio
+    audio.onended = () => {
+      if (questionAudio !== audio) return
+      questionAudio = null
+      isSpeaking.value = false
+    }
+    audio.onerror = () => {
+      if (questionAudio !== audio) return
+      questionAudio = null
+      isSpeaking.value = false
+      ElMessage.warning('面试语音无法播放，请重试')
+    }
+    try {
+      await audio.play()
+      if (questionAudio === audio) isSpeaking.value = true
+    } catch {
+      if (questionAudio === audio) {
+        questionAudio = null
+        ElMessage.warning('面试语音无法播放，请点击重播提问重试')
+      }
+    }
+  } catch {
+    // 业务接口错误已由请求拦截器提示，题目文字继续显示。
+  } finally {
+    if (speechRequest === controller) {
+      speechRequest = null
+      speechLoading.value = false
+    }
   }
 }
 
+function speakQuestion(text: string, index?: number, retry = false) {
+  cancelSpeech()
+  if (mode === 'simulation') {
+    void playInterviewSpeech(text, index, retry)
+    return
+  }
+  if (!speechAvailable) return
+  const utterance = new SpeechSynthesisUtterance(text)
+  utterance.lang = 'zh-CN'
+  speakingUtterance = utterance
+  utterance.onstart = () => {
+    if (speakingUtterance === utterance) isSpeaking.value = true
+  }
+  const clearSpeaking = () => {
+    if (speakingUtterance !== utterance) return
+    speakingUtterance = null
+    isSpeaking.value = false
+  }
+  utterance.onend = clearSpeaking
+  utterance.onerror = event => {
+    if (speakingUtterance !== utterance) return
+    clearSpeaking()
+    if (event.error !== 'canceled' && event.error !== 'interrupted') {
+      ElMessage.warning('当前音色无法播放，请切换音色后重试')
+    }
+  }
+  window.speechSynthesis.speak(utterance)
+}
+
+function previewVoice() {
+  if (speechRequest || questionAudio) {
+    cancelSpeech()
+    return
+  }
+  speakQuestion('你好，欢迎参加模拟面试。请介绍一下你在最近一个项目中负责的工作。')
+}
+
 const levels = ['简单', '标准', '压力'] as const
-// TODO: 面试业务接口支持 difficulty 后，在开始面试时提交此选择。
 const difficulty = ref<(typeof levels)[number]>('标准')
+const difficultyCodes: Record<(typeof levels)[number], InterviewDifficulty> = {
+  简单: 'easy',
+  标准: 'standard',
+  压力: 'pressure'
+}
 const resume = ref<ResumeVO | null>(null)
 const resumeLoading = ref(false)
 const resumeFailed = ref(false)
@@ -344,6 +495,30 @@ async function loadResume() {
     resumeLoading.value = false
   }
 }
+const practiceJobs = ref<InterviewPracticeJob[]>([])
+const selectedApplication = ref<number | null>(null)
+const jobsLoading = ref(false)
+const jobsFailed = ref(false)
+async function loadPracticeJobs() {
+  jobsLoading.value = true
+  jobsFailed.value = false
+  try {
+    practiceJobs.value = await listInterviewPracticeJobs()
+  } catch {
+    jobsFailed.value = true
+  } finally {
+    jobsLoading.value = false
+  }
+}
+watch(() => mode === 'simulation' && hasPermission('interview:practice:use'), allowed => {
+  if (allowed) void loadPracticeJobs()
+}, { immediate: true })
+watch([practiceJobs, () => route.query.applicationId], ([jobs, id]) => {
+  selectedApplication.value = typeof id === 'string'
+    ? jobs.find(job => String(job.applicationId) === id)?.applicationId ?? null
+    : null
+})
+
 type DeviceCheck = { kind: 'video' | 'audio'; label: string; status: string; error: string }
 const devices = ref<DeviceCheck[]>([
   { kind: 'video', label: '摄像头', status: '待检测', error: '' },
@@ -396,9 +571,41 @@ watch(() => hasPermission('interview:practice:use'), allowed => { if (!allowed) 
 const startInterview = async () => {
   if (!hasPermission('interview:practice:use')) return
   if (mode === 'simulation') {
-    if (starting.value || checking.value || !resumeReady.value || devices.value.some(device => device.status !== '正常')) return
+    if (starting.value || jobsLoading.value || checking.value || !resumeReady.value || devices.value.some(device => device.status !== '正常')) return
     starting.value = true
-    releasePreview()
+    cancelSpeech()
+    try {
+      const questions = await prepareInterviewQuestions(selectedApplication.value, difficultyCodes[difficulty.value])
+      if (disposed || !hasPermission('interview:practice:use')) {
+        starting.value = false
+        return
+      }
+      if (!Array.isArray(questions) || questions.length < 2 || questions.length > 5) {
+        ElMessage.error('暂时没有可用的面试题，请重试')
+        starting.value = false
+        return
+      }
+      questionList.value = questions.map(question => question.text)
+      reportSessionId = questions[0].sessionId
+      resetQuestionSpeech()
+      const session = new AbortController()
+      interviewSpeechSession = session
+      speechPreparation.value = '正在准备首题语音…'
+      const audio = questions.map((_, index) => prepareQuestionSpeech(index))
+      const first = await audio[0]
+      if (session.signal.aborted || disposed || !hasPermission('interview:practice:use')) {
+        starting.value = false
+        return
+      }
+      if (!first) ElMessage.warning('首题语音暂不可用，可以阅读题目后开始作答')
+      releasePreview()
+    } catch {
+      resetQuestionSpeech()
+      starting.value = false
+      return
+    } finally {
+      speechPreparation.value = ''
+    }
   }
   try {
     isInterviewing.value = true
@@ -424,21 +631,15 @@ const startInterview = async () => {
 
     ElMessage.success('摄像头与麦克风接通成功，面试正式开始！')
 
-    if (mode === 'simulation') {
-      const excerpt = resumeText.value.split(/\r?\n/u).find(line => line.trim().length >= 8)?.trim().slice(0, 80)
-      questionList.value[0] = excerpt
-        ? `你的简历中提到“${excerpt}”。请说明这段经历中你承担的职责和取得的成果。`
-        : '请从你简历中的一段经历出发，介绍你的职责和取得的成果。'
-    }
-
     // 3. 开始第一题与倒计时
     currentQuestionIndex.value = 0
     currentQuestion.value = questionList.value[0]
     countdown.value = 60
-    speakQuestion(currentQuestion.value)
+    speakQuestion(currentQuestion.value, 0)
 
     clearInterval(timer)
     timer = setInterval(() => {
+      if (mode === 'simulation' && isSpeaking.value) return
       if (countdown.value > 0) {
         countdown.value--
       } else {
@@ -450,6 +651,7 @@ const startInterview = async () => {
     console.error('获取摄像头失败:', err)
     isInterviewing.value = false
     if (mode === 'simulation') {
+      resetQuestionSpeech()
       mediaStream?.getTracks().forEach(track => track.stop())
       mediaStream = null
       devices.value.forEach(device => { device.status = '待检测' })
@@ -472,7 +674,7 @@ const nextQuestion = () => {
     currentQuestionIndex.value++
     currentQuestion.value = questionList.value[currentQuestionIndex.value]
     countdown.value = 60
-    speakQuestion(currentQuestion.value)
+    speakQuestion(currentQuestion.value, currentQuestionIndex.value)
     ElMessage.info(`进入第 ${currentQuestionIndex.value + 1} 题`)
   } else {
     // 面试完毕，提交并展示五维评分报告
@@ -482,40 +684,36 @@ const nextQuestion = () => {
 
 // ================= AI 五维评分报告（新契约） =================
 const reportVisible = ref(false)
-const report = ref<InterviewRecord>({
-  logicScore: 0,
-  completenessScore: 0,
-  expressionScore: 0,
-  roundScore: 0,
-  realtimeFeedback: ''
-})
+const report = ref<InterviewRecord | null>(null)
+const reportLoading = ref(false)
+const reportError = ref('')
+let reportSessionId: number | undefined
+
+async function loadReport() {
+  if (reportLoading.value || !hasPermission('interview:practice:use')) return
+  report.value = null
+  reportError.value = ''
+  reportLoading.value = true
+  try {
+    report.value = await finishInterview(reportSessionId)
+  } catch (error) {
+    reportError.value = error instanceof Error ? error.message : '面试报告暂时无法读取，请重试'
+  } finally {
+    reportLoading.value = false
+  }
+}
 
 const finishReport = async () => {
   if (!hasPermission('interview:practice:use')) return
   stopInterview()
-  try {
-    // 后端返回五维数据：roundScore / logicScore / completenessScore / expressionScore / realtimeFeedback
-    report.value = await finishInterview()
-  } catch {
-    // 后端暂不可用时降级为本地模拟评分，保证面试流程可走通（拦截器已弹网络错误提示）
-    const rand = () => Math.floor(70 + Math.random() * 28)
-    report.value = {
-      logicScore: rand(),
-      completenessScore: rand(),
-      expressionScore: rand(),
-      roundScore: rand(),
-      realtimeFeedback:
-        '整体作答较为流畅，逻辑框架基本清晰，建议结合 STAR 法则补充量化成果，并注意控制语速与停顿。（本地模拟数据）'
-    }
-  }
   reportVisible.value = true
+  await loadReport()
 }
 
 // 退出并关闭摄像头硬件
 const stopInterview = () => {
-  if ('speechSynthesis' in window) {
-    window.speechSynthesis.cancel()
-  }
+  cancelSpeech()
+  resetQuestionSpeech()
   if (timer) clearInterval(timer)
   if (mediaStream) {
     mediaStream.getTracks().forEach(track => track.stop())
@@ -544,84 +742,80 @@ onBeforeUnmount(() => {
 .student-card { text-align: center; padding: 40px; max-width: 600px; }
 .desc { color: #909399; margin: 16px 0 24px; line-height: 1.6; }
 
-/* 视频通话实战界面样式 */
+/* 视频通话 */
 .video-room {
   position: relative;
-  width: 100%;
-  height: calc(100vh - 160px);
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 540px;
-  background-color: #1a1a1a;
-  border-radius: 12px;
+  height: calc(100dvh - 160px);
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  border-radius: 16px;
+  background: #0e1821;
+  color: #f3f8fa;
+}
+.video-room-fullscreen {
+  position: fixed;
+  z-index: 1800;
+  inset: 0;
+  height: auto;
+  min-height: 0;
+  border-radius: 0;
+}
+.room-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 14px clamp(14px, 3vw, 38px);
+  min-height: 52px;
+  box-sizing: border-box;
+  gap: 12px;
+  border-bottom: 1px solid #ffffff1c;
+}
+.room-progress { color: #c1d4da; }
+.room-timer { justify-self: end; color: #ffe498; font-variant-numeric: tabular-nums; }
+.room-stage {
+  position: relative;
+  min-height: 0;
+  background: #0a1119;
 }
 .camera-stream {
-  position: absolute;
-  top: 0;
-  left: 0;
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  transform: scaleX(-1); /* 镜像翻转，符合镜子自拍习惯 */
+  object-fit: contain;
+  transform: scaleX(-1);
 }
-
-/* 右上角 AI 面试官画中画 */
-.ai-pip-box {
+.room-self {
   position: absolute;
-  top: 20px;
-  right: 20px;
-  background: rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 10px;
-  padding: 10px 16px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  z-index: 10;
+  padding: 8px 12px;
+  border: 1px solid #ffffff26;
+  border-radius: 12px;
+  background: #0e1821e6;
 }
-.ai-avatar { font-size: 32px; }
-.ai-name { color: #fff; font-size: 14px; font-weight: bold; }
-.ai-status { color: #67c23a; font-size: 12px; display: flex; align-items: center; gap: 6px; }
-.dot { width: 8px; height: 8px; background-color: #67c23a; border-radius: 50%; display: inline-block; }
-
-/* 顶部状态栏 */
-.room-header {
-  position: relative;
-  z-index: 10;
-  padding: 16px 20px;
-  background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  color: #fff;
+.room-self { bottom: 14px; left: 16px; font-size: 14px; }
+.room-pet {
+  position: absolute;
+  top: 14px;
+  right: 16px;
 }
-.room-title { font-size: 15px; font-weight: 500; }
-
-/* 底部字幕与操作条 */
 .room-footer {
-  position: relative;
-  z-index: 10;
-  padding: 20px;
-  background: linear-gradient(to top, rgba(0,0,0,0.85), transparent);
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px 26px;
   align-items: center;
-  gap: 16px;
+  border-top: 1px solid #ffffff1c;
+  padding: 14px clamp(14px, 3vw, 38px);
 }
-.subtitle-box {
-  background: rgba(0, 0, 0, 0.65);
-  padding: 10px 20px;
-  border-radius: 8px;
-  color: #fff;
-  text-align: center;
-  max-width: 80%;
+.subtitle-box { min-width: 0; }
+.sub-label { color: #88d3ce; font-size: 14px; margin-bottom: 4px; }
+.sub-text { font-size: clamp(16px, 1.55vw, 22px); line-height: 1.45; overflow-wrap: anywhere; }
+.ctrl-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.ctrl-btns :deep(.el-button) { margin-left: 0; }
+@media (max-width: 820px) {
+  .room-footer { grid-template-columns: minmax(0, 1fr); }
 }
-.sub-label { color: #3976bd; font-size: 12px; margin-bottom: 4px; }
-.sub-text { font-size: 15px; font-weight: bold; }
-.ctrl-btns { display: flex; gap: 20px; }
 
 /* AI 五维评分报告看板 */
 .report-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
@@ -636,22 +830,49 @@ onBeforeUnmount(() => {
 
 .prep-steps { display: flex; justify-content: flex-end; gap: 24px; list-style: none; padding: 0; margin: 0 0 16px; color: var(--body-color); font-size: 14px; }
 .prep-steps [aria-current] { color: var(--brand-blue); font-weight: 700; }
-.prep-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; align-items: start; }
-.prep-preview { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 11; border-radius: 20px; background: #e2edf7; color: #526c85; overflow: hidden; }
-.prep-preview video { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.interview-preparation { container-type: inline-size; }
+.prep-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 35%); gap: 18px; min-height: max(0px, calc(100dvh - 218px)); }
+.prep-grid > * { min-width: 0; }
+@container (max-width: 575px) { .prep-grid { grid-template-columns: minmax(0, 1fr); min-height: 0; } }
+.prep-camera-column { display: flex; flex-direction: column; }
+.prep-settings-column { align-self: start; }
+.prep-settings-column > .prep-pet { margin-bottom: 14px; }
+.prep-options { flex: 1; }
+.prep-preview { position: relative; display: grid; place-items: center; width: 100%; min-width: 0; min-height: 260px; aspect-ratio: 16 / 10; flex: 1 0 auto; border-radius: 20px; background: #e2edf7; color: #526c85; overflow: hidden; }
+.prep-preview video { position: absolute; width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); }
 .prep-note { font-size: 14px; color: var(--body-color); margin: 8px 0; }
 .prep-card h2, .prep-card h3 { margin: 0; font-size: 18px; }
-.prep-person { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #e8f0f0; padding-bottom: 12px; margin-bottom: 12px; }
-.prep-person p { font-size: 14px; margin: 4px 0 0; color: var(--body-color); }
-.prep-avatar { flex: 0 0 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: #e9f8f6; color: #087f80; font-weight: 700; }
+.prep-pet {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  border-radius: 16px;
+  background: #f1faf8;
+}
+.interviewer-pet {
+  display: block;
+  flex: none;
+  width: 92px;
+  height: 92px;
+  object-fit: contain;
+}
+.room-pet > .interviewer-pet {
+  width: clamp(92px, 12vw, 144px);
+  height: auto;
+  margin-inline: auto;
+}
+.room-interviewer-status { display: block; margin-top: 6px; text-align: center; font-size: 14px; }
+.prep-pet p { margin: 0; color: var(--body-color); font-size: 14px; }
 .prep-device { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-block: 7px; }
 .prep-device > span:first-child { margin-right: auto; }
 .prep-full { width: 100%; margin: 5px 0 0; }
 .prep-options { border-top: 1px solid #e8f0f0; margin-top: 12px; padding-top: 12px; }
+.prep-job { display: block; box-sizing: border-box; width: 100%; min-width: 0; margin: 6px 0 10px; padding: 7px 10px; border: 1px solid #dcebea; border-radius: 9px; background: #fff; color: inherit; font: inherit; }
 .prep-options a { color: var(--brand-blue); }
-.prep-difficulty { display: flex; gap: 4px; padding: 4px; margin: 8px 0; border-radius: 10px; background: #e9f8f6; }
+.prep-voice { margin: 10px 0 6px; }\n.prep-voice-controls { display: flex; align-items: center; gap: 8px; margin-top: 5px; }\n.prep-voice-controls .prep-job { flex: 1; margin: 0; }\n.prep-difficulty { display: flex; gap: 4px; padding: 4px; margin: 8px 0; border-radius: 10px; background: #e9f8f6; }
 .prep-difficulty button { flex: 1; border: 0; border-radius: 7px; background: transparent; color: #087f80; padding: 7px; cursor: pointer; font: inherit; }
 .prep-difficulty button[aria-pressed="true"] { background: #0fa3a3; color: #fff; }
-.prep-tips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 14px 18px; margin-top: 14px; border-radius: 16px; background: #e9f8f6; }
+.prep-tips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 14px 12px; margin-top: 14px; border-radius: 16px; background: #e9f8f6; }
 .prep-tips p { margin: 4px 0 0; font-size: 14px; color: var(--body-color); }
 </style>

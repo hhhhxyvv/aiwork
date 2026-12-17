@@ -47,18 +47,22 @@
         </button>
         <details v-if="applications.length">
           <summary>我的投递 · 继续沟通</summary>
-          <button
-            v-for="app in applications"
-            :key="app.applicationId"
-            class="application"
-            :disabled="app.publisherRole !== 'HR'"
-            @click="openApplication(app.applicationId)"
-          >
-            {{ app.jobTitle }}
-            <small>{{
-              app.publisherRole === "HR" ? "进入会话" : "暂不支持 HR 聊天"
-            }}</small>
-          </button>
+          <div v-for="app in applications" :key="app.applicationId">
+            <button
+              class="application"
+              :disabled="app.publisherRole !== 'HR'"
+              @click="openApplication(app.applicationId)"
+            >
+              {{ app.jobTitle }}
+              <small>{{
+                app.publisherRole === "HR" ? "进入会话" : "暂不支持 HR 聊天"
+              }}</small>
+            </button>
+            <el-button v-if="canAccessPath('/ai-interview')" link type="primary"
+              @click="router.push({ path: '/ai-interview', query: { applicationId: String(app.applicationId) } })">
+              模拟面试
+            </el-button>
+          </div>
         </details>
         <details v-if="applicants.length">
           <summary>投递候选人</summary>
@@ -236,7 +240,7 @@ import {
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { userSession } from "@/store/user";
-import { hasPermission } from "@/utils/permission";
+import { canAccessPath, hasPermission } from "@/utils/permission";
 import request from "@/utils/request";
 import {
   conversations,

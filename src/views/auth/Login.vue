@@ -1,8 +1,11 @@
 <template>
   <div class="auth-page">
-    <div class="auth-frame">
+    <div class="auth-frame login-frame">
       <aside class="auth-brand" aria-label="职达AI">
-        <div class="auth-wordmark">职达<span>AI</span></div>
+        <div class="login-brand-lockup">
+          <img class="login-brand-icon" src="/image/brand-z.svg" alt="" width="42" height="42" />
+          <div class="auth-wordmark">职达<span>AI</span></div>
+        </div>
         <p class="auth-tagline">AI 陪你走完<br />求职每一步</p>
         <span class="auth-accent" aria-hidden="true"></span>
         <p class="auth-features">改简历 · 练面试 · 收回复</p>
@@ -565,6 +568,29 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.login-frame {
+  width: min(100%, 940px);
+}
+.login-frame .auth-brand {
+  padding-inline: clamp(24px, 3.6vw, 52px);
+}
+.login-frame .auth-panel {
+  padding-inline: clamp(22px, 3vw, 42px);
+}
+
+.login-brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.login-brand-icon {
+  box-sizing: border-box;
+  flex: none;
+  padding: 7px;
+  border-radius: 12px;
+  background: #fff;
+}
+
 /* 表单 */
 .login-form :deep(.el-input__wrapper) {
   border-radius: 10px;

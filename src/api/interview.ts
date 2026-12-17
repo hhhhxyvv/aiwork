@@ -26,13 +26,6 @@ const questionBank: Record<string, InterviewQuestion[]> = {
   ]
 }
 
-const comments = [
-  '回答结构清晰，逻辑严谨，能够抓住核心要点，建议增加具体案例支撑。',
-  '整体回答较为完整，但部分细节展开不足，建议补充实际项目经验。',
-  '表达流畅，观点明确，但逻辑性可进一步加强，建议采用 STAR 法则组织答案。',
-  '回答内容充实，表达自然，展现了扎实的基础和良好的沟通能力。'
-]
-
 /**
  * 获取面试题目（AI 生成）
  * 真实后端: POST /api/interview/questions
@@ -44,44 +37,35 @@ export function getQuestions(scene: string) {
   )
 }
 
-/** 最近一次作答长度（用于本地模拟评分基准） */
-let lastAnswerLength = 60
-
-/** 生成本地模拟的五维评分 */
-const mockRecord = (): InterviewRecord => {
-  const base = Math.min(95, 50 + Math.floor(lastAnswerLength / 10))
-  const rand = () => Math.min(98, base + Math.floor(Math.random() * 8))
-  return {
-    logicScore: rand(),
-    completenessScore: rand(),
-    expressionScore: rand(),
-    roundScore: rand(),
-    realtimeFeedback: comments[Math.floor(Math.random() * comments.length)]
-  }
+export interface InterviewPracticeJob {
+  applicationId: number
+  jobTitle: string
 }
 
-/**
- * 提交回答并获取 AI 五维评分
- * 真实后端: POST /api/interview/score
- */
-export function scoreAnswer(answer: string) {
-  lastAnswerLength = answer.length
-  return mockOrReal<InterviewRecord>(
-    () => mockRecord(),
-    () => request.post('/interview/score', { answer })
-  )
+export function listInterviewPracticeJobs() {
+  return request.get<unknown, InterviewPracticeJob[]>('/interview/practice-jobs')
 }
 
-/**
- * 结束面试，获取整场面试的五维评估报告
- * 真实后端: POST /api/interview/finish
- */
-export function finishInterview() {
-  return mockOrReal<InterviewRecord>(
-    () => {
-      lastAnswerLength = 80
-      return mockRecord()
-    },
-    () => request.post('/interview/finish')
-  )
+export type InterviewDifficulty = "easy" | "standard" | "pressure"
+export type InterviewVoice = 'male' | 'female'
+
+export function getInterviewSpeech(voice: InterviewVoice, text: string, signal: AbortSignal, background = false) {
+  return request.post<unknown, string>('/interview/practice-speech', { voice, text }, {
+    signal, timeout: 80000, silentBusinessError: background
+  })
+}
+
+export function prepareInterviewQuestions(applicationId: number | null, difficulty: InterviewDifficulty) {
+  return request.post<unknown, InterviewQuestion[]>('/interview/practice-questions', { applicationId, difficulty }, { timeout: 90000 })
+}
+
+export function scoreAnswer(answer: string, sessionId?: number) {
+  return request.post<unknown, InterviewRecord>('/interview/score', { answer, sessionId }, { timeout: 35000 })
+}
+
+export function finishInterview(sessionId?: number) {
+  return request.post<unknown, InterviewRecord>('/interview/finish', undefined, {
+    params: { sessionId },
+    silentBusinessError: true
+  })
 }

@@ -69,7 +69,8 @@ const mockReplies: Record<string, { content: string; citations: PolicyCitation[]
  * 真实后端: POST /api/ai/policy-qa
  */
 export async function chatPolicy(question: string) {
-  const content = await request.post<unknown, string>('/ai/policy-qa', { question })
+  // 共享模型入口最长等待 25 秒，给后端返回结果或错误留出时间。
+  const content = await request.post<unknown, string>('/ai/policy-qa', { question }, { timeout: 35000 })
   return { content, citations: [] as PolicyCitation[] }
 }
 

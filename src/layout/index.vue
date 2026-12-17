@@ -6,7 +6,7 @@
       <div class="sidebar-color sidebar-color-top" aria-hidden="true"></div>
       <div class="sidebar-color sidebar-color-bottom" aria-hidden="true"></div>
       <div class="logo-area">
-        <span class="logo-icon" aria-hidden="true"></span>
+        <img class="logo-icon" src="/image/brand-z.svg" alt="" width="29" height="29" />
         <span v-show="!isCollapse" class="logo-text">职达<span class="logo-ai">AI</span></span>
       </div>
 
@@ -158,7 +158,7 @@ const activeIndex = computed(() => menuList.value.findIndex(item => item.path ==
 const sidebarStyle = computed(() => ({
   '--selected-index': activeIndex.value,
   '--channel-height': activeIndex.value < 0 ? '0px' : 'var(--menu-row)',
-  '--join-radius': activeIndex.value < 0 ? '0px' : '36px'
+  '--join-radius': activeIndex.value < 0 ? '0px' : 'var(--channel-corner)'
 }))
 const resumeScore = ref<number | null>(null)
 provide("workspaceResumeScore", readonly(resumeScore))
@@ -209,6 +209,8 @@ const handleCommand = (command: string) => {
 .sidebar {
   --menu-top: 82px;
   --menu-row: 50px;
+  --channel-corner: 36px;
+  --rail-fill: 40px;
   --channel-top: calc(var(--menu-top) + max(0, var(--selected-index)) * var(--menu-row));
   position: relative;
   isolation: isolate;
@@ -218,11 +220,16 @@ const handleCommand = (command: string) => {
   flex-direction: column;
   overflow: auto;
   scrollbar-width: none;
-  background: linear-gradient(#fff, #fff) right / calc(100% - 40px) 100% no-repeat,
+  background: linear-gradient(#fff, #fff) right / calc(100% - var(--rail-fill)) 100% no-repeat,
               linear-gradient(145deg, #0e9b9b, #17b8b0) top / 100% calc(100dvh - 32px) no-repeat;
   transition: width .24s ease;
 }
-.sidebar.collapsed { width: 64px; }
+.sidebar.collapsed {
+  --channel-corner: 29px;
+  /* Keep the colored base left of both rounded joins, including the 58px rail. */
+  --rail-fill: 24px;
+  width: 64px;
+}
 :global(body:has(.app-layout)) { overflow: hidden; }
 .sidebar-color {
   position: absolute;
@@ -252,10 +259,11 @@ const handleCommand = (command: string) => {
   gap: 10px;
   color: #fff;
 }
-.logo-icon { flex: none; width: 27px; height: 27px; background: currentColor; mask: url(/image/brand-book.svg) center / contain no-repeat; }
+.logo-icon { flex: none; width: 29px; height: 29px; box-sizing: border-box; padding: 4px; border-radius: 8px; background: #fff; }
 .logo-text { font-size: 26px; font-weight: 750; white-space: nowrap; }
 .logo-ai { color: #ffd84d; }
-.menu-vertical {
+.menu-vertical,
+.menu-vertical.el-menu--collapse {
   width: 100%;
   flex-shrink: 0;
   border: 0;
@@ -272,7 +280,11 @@ const handleCommand = (command: string) => {
   font-size: 17px;
 }
 :deep(.el-menu-item.is-active) { background: #fff; font-weight: 700; }
-.sidebar.collapsed :deep(.el-menu-item) { margin-inline-start: 0; }
+.sidebar.collapsed :deep(.el-menu-item) {
+  margin-inline-start: 4px;
+  padding-inline: 0 !important;
+  justify-content: center;
+}
 .sidebar-footer {
   margin-top: auto;
   padding: 12px;

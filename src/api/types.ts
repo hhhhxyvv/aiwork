@@ -204,6 +204,7 @@ export interface Evaluation {
 export interface InterviewQuestion {
   text: string
   hint?: string
+  sessionId?: number
 }
 
 /**

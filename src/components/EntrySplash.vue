@@ -1,6 +1,6 @@
 <template>
-  <main class="entry-splash" @click="emit('finish')">
-    <button class="skip" type="button" @click.stop="emit('finish')">跳过</button>
+  <main class="entry-splash" @click="emit('finish', false)">
+    <button class="skip" type="button" @click.stop="emit('finish', false)">跳过</button>
     <span class="dot" aria-hidden="true"></span>
     <div class="brand">
       <h1>职达<span>AI</span></h1>
@@ -12,9 +12,9 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue'
 
-const emit = defineEmits<{ finish: [] }>()
+const emit = defineEmits<{ finish: [automatic: boolean] }>()
 let timer: ReturnType<typeof setTimeout>
-onMounted(() => { timer = setTimeout(() => emit('finish'), 2800) })
+onMounted(() => { timer = setTimeout(() => emit('finish', true), 2800) })
 onUnmounted(() => clearTimeout(timer))
 </script>
 
