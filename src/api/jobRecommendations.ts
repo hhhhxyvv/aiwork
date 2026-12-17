@@ -36,6 +36,15 @@ export function getStudentJobs(pageNum: number, keyword?: string, city?: string)
   })
 }
 
+export function getStudentJobsByCursor(keyword: string, city: string, cursor?: string, fallbackPage?: number) {
+  return request.get<unknown, {
+    records: StudentJob[]
+    nextCursor: string | null
+    cursorMode: boolean
+    total: number | null
+  }>('/job/list/cursor', { params: { keyword, city: city || undefined, cursor, fallbackPage, pageSize: 10 } })
+}
+
 export function getStudentRecommendations(eventId?: string, signal?: AbortSignal) {
   return request.get<unknown, RecommendationPage>('/job/recommendations', { params: { eventId }, signal })
 }

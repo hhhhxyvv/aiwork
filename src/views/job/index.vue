@@ -122,7 +122,8 @@
           <el-button class="search-submit" native-type="submit" :loading="jobsLoading">搜索</el-button>
         </form>
         <el-alert v-if="jobsFailed" title="岗位加载失败" type="error" :closable="false">
-          <el-button link type="primary" @click="loadStudentJobs">重试</el-button>
+          <el-button link type="primary" @click="loadStudentJobs(failedCursor)">重试</el-button>
+          <el-button v-if="failedCursor" link type="primary" @click="searchStudentJobs">重新搜索</el-button>
         </el-alert>
         <div v-loading="jobsLoading" class="student-job-results mt-4" :aria-busy="jobsLoading">
           <ul v-if="studentJobs.length" class="student-job-list">
@@ -140,11 +141,14 @@
               <el-button plain type="primary" @click="jobDetail?.open(job)">查看详情</el-button>
             </li>
           </ul>
-          <el-empty v-else-if="!jobsLoading && !jobsFailed" description="暂无匹配岗位，试试放宽筛选">
+          <el-empty v-else-if="!jobsLoading && !jobsFailed && !nextCursor" description="暂无匹配岗位，试试放宽筛选">
             <el-button v-if="searchFilters.keyword || searchFilters.city" @click="clearStudentSearch">清除筛选</el-button>
           </el-empty>
         </div>
-        <el-pagination v-if="jobTotal > 10" v-model:current-page="jobPage" :page-size="10"
+        <el-button v-if="nextCursor && !jobsFailed" class="mt-4" :loading="jobsLoading" @click="loadStudentJobs(nextCursor)">
+          加载更多
+        </el-button>
+        <el-pagination v-if="!cursorMode && jobTotal > 10" v-model:current-page="jobPage" :page-size="10"
                        :total="jobTotal" layout="prev, pager, next" class="mt-4" />
       </section>
       <StudentJobDetail ref="jobDetail" />
@@ -179,7 +183,7 @@ import { hasPermission, hasAnyPermission } from '@/utils/permission'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { getStudentJobs, type StudentJob } from '@/api/jobRecommendations'
+import { getStudentJobs, getStudentJobsByCursor, type StudentJob } from '@/api/jobRecommendations'
 import { auditJob, createJob, editJob, getOwnJobs, getPendingJobs, type CommandOutcome, type JobForm, type ManagedJob } from '@/api/jobWorkflow'
 import StudentJobDetail from './StudentJobDetail.vue'
 
@@ -190,6 +194,9 @@ const jobPage = ref(1)
 const jobTotal = ref(0)
 const jobsLoading = ref(false)
 const jobsFailed = ref(false)
+const cursorMode = ref<boolean | null>(null)
+const nextCursor = ref<string>()
+const failedCursor = ref<string>()
 const route = useRoute()
 const keyword = ref(typeof route?.query?.keyword === 'string' ? route.query.keyword.slice(0, 100).trim() : '')
 const city = ref('')
@@ -202,7 +209,11 @@ const searchFilters = ref({ keyword: keyword.value, city: '' })
 let loadSequence = 0
 
 function searchStudentJobs() {
-  searchFilters.value = { keyword: keyword.value.trim(), city: city.value.trim() }
+  searchFilters.value = { keyword: keyword.value.trim(), city: city.value?.trim() ?? '' }
+  cursorMode.value = null
+  nextCursor.value = undefined
+  studentJobs.value = []
+  jobTotal.value = 0
   if (jobPage.value === 1) void loadStudentJobs()
   else jobPage.value = 1
 }
@@ -213,17 +224,33 @@ function clearStudentSearch() {
   searchStudentJobs()
 }
 
-async function loadStudentJobs() {
+async function loadStudentJobs(cursor?: string) {
   const sequence = ++loadSequence
   jobsLoading.value = true
   jobsFailed.value = false
+  failedCursor.value = undefined
   try {
+    if (searchFilters.value.keyword) {
+      const page = await getStudentJobsByCursor(searchFilters.value.keyword, searchFilters.value.city, cursor,
+        cursorMode.value === false ? jobPage.value : undefined)
+      if (sequence !== loadSequence) return
+      cursorMode.value = page.cursorMode
+      nextCursor.value = page.nextCursor ?? undefined
+      jobTotal.value = page.total ?? 0
+      studentJobs.value = cursor
+        ? [...studentJobs.value, ...page.records]
+        : page.records
+      return
+    }
     const page = await getStudentJobs(jobPage.value, searchFilters.value.keyword, searchFilters.value.city)
     if (sequence !== loadSequence) return
     studentJobs.value = page.records
     jobTotal.value = page.total
   } catch {
-    if (sequence === loadSequence) jobsFailed.value = true
+    if (sequence === loadSequence) {
+      jobsFailed.value = true
+      failedCursor.value = cursor
+    }
   } finally {
     if (sequence === loadSequence) jobsLoading.value = false
   }
