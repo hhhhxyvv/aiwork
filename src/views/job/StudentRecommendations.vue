@@ -42,14 +42,10 @@ import {
   finishRecommendationEvent, getStudentRecommendations, pendingRecommendationEvents, type StudentJob
 } from '@/api/jobRecommendations'
 import StudentJobDetail from './StudentJobDetail.vue'
+import { displayJobTitle } from '@/utils/workspacePresentation'
 
 // TODO: Show company, recruiter, education and work schedule when supplied by the API.
 // The recommendation score is an interest score, with no percentage scale in the API.
-function displayJobTitle(title: string) {
-  if (title === '联调测试- Java 实习 A') return 'Java 后端开发实习生'
-  if (title === '联调测试- Java 实习 B') return 'Java 应用开发实习生'
-  return title
-}
 
 const detail = ref<InstanceType<typeof StudentJobDetail>>()
 const items = ref<StudentJob[]>([])

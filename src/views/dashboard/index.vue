@@ -11,11 +11,13 @@
       </div>
       <!-- TODO: 接入报告导出 -->
       <el-button v-if="studentPresentation" type="primary" round disabled>导出报告</el-button>
+      <el-button v-else-if="currentRole === 'hr' && hasPermission('job:post:publish') && canAccessPath('/job')" type="primary" round @click="$router.push({ path: '/job', query: { publish: '1' } })">发布岗位</el-button>
+      <el-button v-else-if="currentRole === 'admin' && hasPermission('stat:dashboard:view')" type="primary" round :disabled="!statsReady" @click="exportEmploymentReport">导出就业报表</el-button>
     </header>
 
 
     <!-- 1. 学生视角工作台 -->
-    <div v-if="hasPermission('student:profile:view')" class="role-section" data-section="student-overview">
+    <div v-if="studentPresentation" class="role-section" data-section="student-overview">
       <!-- 核心指标 -->
       <el-row :gutter="14" class="metric-row student-metrics">
         <el-col :xs="24" :sm="6">
@@ -32,8 +34,8 @@
             <div class="metric-header">
               <span>已投递岗位</span>
             </div>
-            <div class="metric-value">6<span class="unit">家</span></div>
-            <div class="metric-hint">2 家已通过初筛，1 场待面试</div>
+            <div class="metric-value">{{ studentApplications?.length ?? '—' }}<span v-if="studentApplications" class="unit">份</span></div>
+            <div v-if="studentApplications" class="metric-hint">{{ pendingInterviews }} 项已邀约面试</div>
           </el-card>
         </el-col>
         <el-col :xs="24" :sm="6">
@@ -41,8 +43,8 @@
             <div class="metric-header">
               <span>AI 面试模拟</span>
             </div>
-            <div class="metric-value">4<span class="unit">次</span></div>
-            <div class="metric-hint">最近一次：后端开发岗 (85分)</div>
+            <div class="metric-value">—</div>
+            <div class="metric-hint">暂无已完成练习统计</div>
           </el-card>
         </el-col>
         <el-col :xs="24" :sm="6">
@@ -50,8 +52,8 @@
             <div class="metric-header">
               <span>实习申报状态</span>
             </div>
-            <div class="metric-value status-text">二级院系审批中</div>
-            <div class="metric-hint">周报已提交 3/8 篇</div>
+            <div class="metric-value status-text">—</div>
+            <div class="metric-hint">暂无实习进度汇总</div>
           </el-card>
         </el-col>
       </el-row>
@@ -59,7 +61,8 @@
       <div v-if="studentPresentation" class="student-insights">
         <el-card shadow="never" class="activity-panel">
           <template #header><div class="insight-heading"><span>求职动态</span><span class="activity-period">当前投递进度</span></div></template>
-          <div class="activity-bars" aria-label="各阶段投递数量">
+          <el-empty v-if="!studentApplications" description="投递动态暂不可用" />
+          <div v-else class="activity-bars" aria-label="各阶段投递数量">
             <div v-for="(step, index) in applicationStages" :key="step.label" class="activity-column">
               <div class="activity-track">
                 <div class="activity-bar" :class="{ highlighted: index === applicationStage }"
@@ -73,7 +76,8 @@
         </el-card>
         <section class="interview-reminder">
           <h2>面试提醒！</h2>
-          <p>{{ applicationStages[2]?.count || 0 }} 项投递进入待面试阶段</p>
+          <p v-if="studentApplications">{{ pendingInterviews }} 项已邀约面试</p>
+          <p v-else>面试邀约暂不可用</p>
           <p>梳理岗位要求，提前练习项目介绍。</p>
           <el-button v-if="canAccessPath('/ai-interview') || canAccessPath('/interview')" round @click="$router.push(canAccessPath('/ai-interview') ? '/ai-interview' : '/interview')">去准备</el-button>
         </section>
@@ -88,7 +92,8 @@
             <span>我的求职投递动态追踪</span>
           </div>
         </template>
-        <ol class="application-progress" aria-label="求职投递进度">
+        <el-empty v-if="!studentApplications?.length" :description="studentApplications ? '暂无投递记录' : '投递记录暂不可用'" />
+        <ol v-else class="application-progress" aria-label="求职投递进度">
           <li v-for="(step, index) in applicationStages" :key="step.label"
               :class="{ reached: index < applicationStage, current: index === applicationStage }"
               :aria-current="index === applicationStage ? 'step' : undefined">
@@ -98,71 +103,32 @@
           </li>
         </ol>
         <ul class="application-list">
-          <li v-for="item in studentApplications" :key="item.jobTitle">
-            <div><strong>{{ item.jobTitle }}</strong><span>{{ item.company }} · {{ item.applyDate }}</span></div>
-            <span class="application-pay">{{ item.salary }}</span>
-            <el-tag type="success">{{ item.matchScore }}% 匹配</el-tag>
-            <el-tag :type="statusTagMap[item.status]">{{ item.status }}</el-tag>
+          <li v-for="item in studentApplications" :key="item.applicationId">
+            <strong>{{ displayJobTitle(item.jobTitle) }}</strong>
+            <el-tag type="info">{{ applicantStatus[item.status] ?? '状态待更新' }}</el-tag>
           </li>
         </ul>
       </el-card>
     </div>
 
-    <StudentRecommendations v-if="hasPermission('job:post:view') && !hasPermission('student:profile:view')" class="content-card" />
-
-    <!-- 2. 辅导员视角工作台 -->
-    <div v-if="hasPermission('internship:apply:audit')" class="role-section" data-section="counselor-overview">
-      <el-row :gutter="20" class="metric-row">
-        <el-col :xs="24" :sm="12" :lg="6">
-          <el-card shadow="hover" class="metric-card alert-card">
-            <div class="metric-header">
-              <span>待处理实习审批</span>
-              <el-tag type="danger">紧急</el-tag>
-            </div>
-            <div class="metric-value">5<span class="unit">份</span></div>
-            <div class="metric-hint">今日新增 2 份待审批申报</div>
-          </el-card>
-        </el-col>
-        <el-col :xs="24" :sm="12" :lg="6">
-          <el-card shadow="hover" class="metric-card">
-            <div class="metric-header">
-              <span>所带班级就业率</span>
-              <el-tag type="success">实时</el-tag>
-            </div>
-            <div class="metric-value">76.4<span class="unit">%</span></div>
-            <el-progress :percentage="76.4" :show-text="false" />
-          </el-card>
-        </el-col>
-        <el-col :xs="24" :sm="12" :lg="6">
-          <el-card shadow="hover" class="metric-card">
-            <div class="metric-header">
-              <span>实习周报未交</span>
-              <el-tag type="warning">需提醒</el-tag>
-            </div>
-            <div class="metric-value">7<span class="unit">人</span></div>
-            <div class="metric-hint">第 4 周实习日志缺交</div>
-          </el-card>
-        </el-col>
-        <el-col :xs="24" :sm="12" :lg="6">
-          <el-card shadow="hover" class="metric-card">
-            <div class="metric-header">
-              <span>已达标三方评定</span>
-              <el-tag type="info">归档</el-tag>
-            </div>
-            <div class="metric-value">38<span class="unit">人</span></div>
-            <div class="metric-hint">全班共 45 人</div>
+    <div v-if="currentRole === 'counselor'" class="role-section" data-section="counselor-overview">
+      <el-row :gutter="14" class="metric-row">
+        <el-col v-for="metric in counselorMetrics" :key="metric.label" :span="6">
+          <el-card shadow="never" class="metric-card">
+            <div class="metric-header">{{ metric.label }}</div>
+            <div class="metric-value">{{ metric.value }}</div>
+            <div class="metric-hint">{{ metric.note }}</div>
           </el-card>
         </el-col>
       </el-row>
-
       <!-- 辅导员待审批列表快捷操作 -->
-      <el-card shadow="never" class="content-card">
+      <el-card v-if="hasPermission('internship:apply:audit')" shadow="never" class="content-card">
         <template #header>
           <div class="card-header">
             <span>待审批学生实习申请（辅导员一审）</span>
           </div>
         </template>
-        <el-table :data="counselorPendingList">
+        <el-table :data="counselorOverview?.pending ?? []" :empty-text="counselorOverview ? '所带班级暂无待审批申请' : '待审批名单暂不可用'">
           <el-table-column prop="studentName" label="学生姓名" width="110" />
           <el-table-column prop="studentId" label="学号" width="120" />
           <el-table-column prop="company" label="实习企业" min-width="160" />
@@ -170,137 +136,115 @@
           <el-table-column prop="submitTime" label="提交时间" width="130" />
           <el-table-column label="操作" width="180" fixed="right">
             <template #default="{ row }">
-              <el-button v-permission="'internship:apply:audit'" type="success" size="small" @click="handlePass(row)">通过</el-button>
-              <el-button v-permission="'internship:apply:audit'" type="danger" size="small" plain @click="handleReject(row)">退回节点</el-button>
+              <el-button type="success" size="small" :disabled="reviewing" @click="handleReview(row.id, true)">通过</el-button>
+              <el-button type="danger" size="small" plain :disabled="reviewing" @click="handleReview(row.id, false)">退回申请</el-button>
             </template>
           </el-table-column>
         </el-table>
       </el-card>
-    </div>
 
-    <!-- 3. 企业 HR 视角工作台 -->
-    <div v-if="hasPermission('resume:candidate:view')" class="role-section">
-      <el-row :gutter="20" class="metric-row">
-        <el-col :xs="24" :sm="12" :lg="6">
-          <el-card shadow="hover" class="metric-card">
-            <div class="metric-header">
-              <span>在招校招职位</span>
-              <el-tag type="primary">招聘中</el-tag>
-            </div>
-            <div class="metric-value">4<span class="unit">个</span></div>
-            <div class="metric-hint">Java工程师、前端、产品等</div>
-          </el-card>
-        </el-col>
-        <el-col :xs="24" :sm="12" :lg="6">
-          <el-card shadow="hover" class="metric-card alert-card">
-            <div class="metric-header">
-              <span>待初筛简历</span>
-              <el-tag type="danger">待处理</el-tag>
-            </div>
-            <div class="metric-value">19<span class="unit">份</span></div>
-            <div class="metric-hint">今日新增 8 份新投递</div>
-          </el-card>
-        </el-col>
-        <el-col :xs="24" :sm="12" :lg="6">
-          <el-card shadow="hover" class="metric-card">
-            <div class="metric-header">
-              <span>待录入实习评价</span>
-              <el-tag type="warning">企业导师</el-tag>
-            </div>
-            <div class="metric-value">3<span class="unit">人</span></div>
-            <div class="metric-hint">已完成实习期学生评价</div>
-          </el-card>
-        </el-col>
-        <el-col :xs="24" :sm="12" :lg="6">
-          <el-card shadow="hover" class="metric-card">
-            <div class="metric-header">
-              <span>意向 Offer 发放</span>
-              <el-tag type="success">已达成</el-tag>
-            </div>
-            <div class="metric-value">5<span class="unit">人</span></div>
-            <div class="metric-hint">已有 3 人签约回执</div>
-          </el-card>
-        </el-col>
-      </el-row>
-
-      <!-- HR 收到的学生投递记录 -->
       <el-card shadow="never" class="content-card">
-        <template #header>
-          <div class="card-header">
-            <span>最新应聘候选人</span>
-          </div>
-        </template>
-        <el-table :data="hrCandidateList">
-          <el-table-column prop="candidateName" label="候选人" width="100" />
-          <el-table-column prop="major" label="专业背景" width="140" />
-          <el-table-column prop="targetJob" label="应聘岗位" min-width="140" />
-          <el-table-column prop="aiScore" label="AI 匹配诊断分" width="130">
-            <template #default="{ row }">
-              <el-tag type="success">{{ row.aiScore }} 分</el-tag>
-            </template>
+        <template #header>需要跟进的学生</template>
+        <el-table :data="counselorOverview?.followUps ?? []" :empty-text="counselorOverview ? '所带班级暂无符合条件的跟进记录' : '跟进名单暂不可用'">
+          <el-table-column prop="realName" label="姓名" min-width="100" />
+          <el-table-column prop="className" label="班级" min-width="130" />
+          <el-table-column label="原因" min-width="200">
+            <template #default="{ row }">{{ row.reasons.join('；') }}</template>
           </el-table-column>
-          <el-table-column prop="status" label="筛选状态" width="130">
-            <template #default="{ row }">
-              <el-tag :type="row.status === '待初筛' ? 'warning' : 'primary'">{{ row.status }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="快捷操作" width="180" fixed="right">
+          <el-table-column label="跟进" width="135">
             <template #default>
-              <el-button type="primary" size="small" v-permission="'resume:candidate:invite'">邀约面试</el-button>
-              <el-button type="info" size="small" plain v-permission="'resume:candidate:view'">查看简历</el-button>
+              <el-button v-if="canAccessPath('/interview')" link type="primary" @click="$router.push('/interview')">打开面试辅导</el-button>
             </template>
           </el-table-column>
         </el-table>
+        <p class="metric-hint">汇总缺交周报、近 30 天无投递及有权限查看的面试低分记录。</p>
+      </el-card>
+      <el-card shadow="never" class="content-card">
+        <template #header>三方实习评价</template>
+        <el-table :data="counselorOverview?.evaluations ?? []" :empty-text="counselorOverview ? '所带班级暂无已获批实习' : '三方评价暂不可用'">
+          <el-table-column prop="studentName" label="学生" min-width="110" />
+          <el-table-column prop="company" label="实习企业" min-width="160" />
+          <el-table-column label="提交情况" min-width="150">
+            <template #default="{ row }">{{ row.missing.length ? row.missing.join('、') + '未提交' : '三方已提交' }}</template>
+          </el-table-column>
+          <el-table-column label="总分" width="90">
+            <template #default="{ row }">{{ row.score ?? '—' }}</template>
+          </el-table-column>
+        </el-table>
+      </el-card>
+      <el-card shadow="never" class="content-card">
+        <template #header>全班求职状态分布</template>
+        <dl class="dashboard-distribution">
+          <div v-for="item in counselorDistribution" :key="item.label"><dt>{{ item.label }}</dt><dd>{{ item.value }}</dd></div>
+        </dl>
+        <p class="metric-hint">学生按录用意向、实习中、求职中依次归类。需要关注人数可与前三项重叠。</p>
       </el-card>
     </div>
 
-    <!-- 4. 院系管理员视角工作台 -->
-    <div v-if="hasPermission('stat:dashboard:view')" class="role-section">
-      <el-row v-permission="'stat:dashboard:view'" :gutter="20" class="metric-row">
-        <el-col :xs="24" :sm="12" :lg="6">
-          <el-card shadow="hover" class="metric-card">
-            <div class="metric-header">
-              <span>全院2026届就业率</span>
-              <el-tag type="success">核心考核</el-tag>
-            </div>
-            <div class="metric-value">{{ stats.employmentRate }}<span class="unit">%</span></div>
-            <el-progress :percentage="stats.employmentRate" :show-text="false" status="success" />
-          </el-card>
-        </el-col>
-        <el-col :xs="24" :sm="12" :lg="6">
-          <el-card shadow="hover" class="metric-card">
-            <div class="metric-header">
-              <span>入驻合作企业</span>
-              <el-tag type="primary">校企合作</el-tag>
-            </div>
-            <div class="metric-value">128<span class="unit">家</span></div>
-            <div class="metric-hint">提供实习/就业岗位 1,420 个</div>
-          </el-card>
-        </el-col>
-        <el-col :xs="24" :sm="12" :lg="6">
-          <el-card shadow="hover" class="metric-card">
-            <div class="metric-header">
-              <span>政策智能体问答量</span>
-              <el-tag type="info">RAG 知识库</el-tag>
-            </div>
-            <div class="metric-value">3,540<span class="unit">次</span></div>
-            <div class="metric-hint">政策库条目 52 条</div>
-          </el-card>
-        </el-col>
-        <el-col :xs="24" :sm="12" :lg="6">
-          <el-card shadow="hover" class="metric-card">
-            <div class="metric-header">
-              <span>实习三方协议签署</span>
-              <el-tag type="warning">归档进度</el-tag>
-            </div>
-            <div class="metric-value">91.5<span class="unit">%</span></div>
-            <el-progress :percentage="91.5" :show-text="false" />
+    <div v-if="currentRole === 'hr'" class="role-section" data-section="hr-overview">
+      <el-row :gutter="14" class="metric-row">
+        <el-col v-for="metric in hrMetrics" :key="metric.label" :span="6">
+          <el-card shadow="never" class="metric-card">
+            <div class="metric-header">{{ metric.label }}</div>
+            <div class="metric-value">{{ metric.value }}</div>
           </el-card>
         </el-col>
       </el-row>
+      <el-card v-if="hasPermission('resume:candidate:view')" shadow="never" class="content-card">
+        <template #header>候选人投递</template>
+        <el-table :data="applicants?.slice((applicantPage - 1) * 6, applicantPage * 6) ?? []" :empty-text="applicants === null ? '候选人数据未加载' : '当前没有候选人投递'">
+          <el-table-column prop="realName" label="姓名" min-width="100" />
+          <el-table-column prop="major" label="专业" min-width="125" />
+          <el-table-column label="投递岗位" min-width="155"><template #default="{ row }">{{ displayJobTitle(row.jobTitle) }}</template></el-table-column>
+          <el-table-column label="匹配度" width="90"><template #default>—</template></el-table-column>
+          <el-table-column label="状态" width="130">
+            <template #default="{ row }"><el-tag :type="row.status === 3 ? 'warning' : row.status === 4 ? 'success' : 'info'">{{ applicantStatus[row.status] ?? '状态未知' }}</el-tag></template>
+          </el-table-column>
+          <el-table-column label="操作" min-width="180">
+            <template #default="{ row }">
+              <el-button v-if="canAccessPath('/chat') && hasPermission('resume:candidate:invite')" link type="primary" @click="openCandidate(row.applicationId, 'invite')">邀约面试</el-button>
+              <el-button v-if="canAccessPath('/chat')" link type="primary" @click="openCandidate(row.applicationId, 'resume')">查看简历</el-button>
+              <el-button v-else-if="canAccessPath('/resume')" link type="primary" @click="$router.push('/resume')">简历中心</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-pagination v-if="(applicants?.length ?? 0) > 6" v-model:current-page="applicantPage" :page-size="6" :total="applicants?.length ?? 0" layout="prev, pager, next" />
+        <p class="metric-hint">TODO · 候选人接口未返回匹配度。待面试按已邀请面试统计，Offer 按录用意向统计。</p>
+      </el-card>
+      <el-card shadow="never" class="content-card">
+        <template #header><div class="card-header"><span>本企业岗位</span><el-button v-if="canAccessPath('/job')" link type="primary" @click="$router.push('/job')">岗位管理</el-button></div></template>
+        <el-table :data="companyJobs?.slice((postingPage - 1) * 6, postingPage * 6) ?? []" :empty-text="companyJobs === null ? '企业岗位数据未加载或无查看权限' : '当前没有岗位'">
+          <el-table-column label="岗位" min-width="160"><template #default="{ row }">{{ displayJobTitle(row.jobTitle) }}</template></el-table-column>
+          <el-table-column prop="city" label="城市" min-width="110" />
+          <el-table-column label="发布状态" width="125"><template #default="{ row }">{{ postingStatus[row.status] ?? '状态未知' }}</template></el-table-column>
+          <el-table-column label="可见投递量" width="120"><template #default="{ row }">{{ applicants === null ? '—' : (applicantsByJob.get(row.id) ?? 0) }}</template></el-table-column>
+        </el-table>
+        <el-pagination v-if="(companyJobs?.length ?? 0) > 6" v-model:current-page="postingPage" :page-size="6" :total="companyJobs?.length ?? 0" layout="prev, pager, next" />
+      </el-card>
+    </div>
 
+    <div v-if="currentRole === 'admin'" class="role-section" data-section="department-overview">
+      <el-row :gutter="14" class="metric-row">
+        <el-col v-for="metric in departmentMetrics" :key="metric.label" :span="6">
+          <el-card shadow="never" class="metric-card">
+            <div class="metric-header">{{ metric.label }}</div>
+            <div class="metric-value">{{ metric.value }}</div>
+            <div class="metric-hint">{{ metric.note }}</div>
+          </el-card>
+        </el-col>
+      </el-row>
+      <el-card shadow="never" class="content-card">
+        <template #header>各专业就业率对比</template>
+        <el-empty :image-size="52" description="暂无专业维度数据" />
+        <p class="metric-hint">TODO · 当前统计接口只返回院系汇总，待提供专业就业率后展示横向条形图。</p>
+      </el-card>
+      <el-card shadow="never" class="content-card">
+        <template #header>需要关注的班级与专业</template>
+        <el-empty :image-size="52" description="暂无可展示的班级或专业关注数据" />
+        <p class="metric-hint">TODO · 缺少班级／专业关注统计与原因字段。</p>
+      </el-card>
       <!-- 就业数据大屏统计（真实接口 GET /api/stat/dashboard：就业率 / 行业分布 / 薪资聚合） -->
-      <el-card v-permission="'stat:dashboard:view'" shadow="never" class="content-card stats-card">
+      <el-card v-if="hasPermission('stat:dashboard:view')" shadow="never" class="content-card stats-card">
         <template #header>
           <div class="card-header">
             <span>就业数据统计</span>
@@ -317,7 +261,7 @@
           <el-button v-if="snapshotPollFailed && snapshotTask?.status === 'QUEUED'"
                      link type="primary" @click="pollSnapshot">重新查询状态</el-button>
         </div>
-        <el-row :gutter="20">
+        <el-row v-if="statsReady" :gutter="20">
           <el-col :xs="24" :md="7">
             <div class="stat-block">
               <div class="stat-title">毕业生去向</div>
@@ -357,45 +301,29 @@
         </el-row>
       </el-card>
 
-      <el-card v-permission="'stat:dashboard:view'" shadow="never" class="content-card">
-        <template #header>
-          <div class="card-header">
-            <span>各专业就业与实习达标进度监控</span>
-            <el-tag type="primary">院系全局</el-tag>
-          </div>
-        </template>
-        <el-table :data="adminMajorStats">
-          <el-table-column prop="major" label="专业名称" min-width="150" />
-          <el-table-column prop="totalStudents" label="毕业生人数" width="120" />
-          <el-table-column prop="employedCount" label="已落实人数" width="120" />
-          <el-table-column prop="rate" label="就业率" min-width="160">
-            <template #default="{ row }">
-              <el-progress :percentage="row.rate" :color="row.rate >= 80 ? '#67C23A' : '#E6A23C'" />
-            </template>
-          </el-table-column>
-          <el-table-column prop="internshipDone" label="实习考核完成率" width="140">
-            <template #default="{ row }">
-              <span>{{ row.internshipDone }}%</span>
-            </template>
-          </el-table-column>
-        </el-table>
-      </el-card>
+
     </div>
+    <el-empty v-if="!['student', 'counselor', 'hr', 'admin'].includes(currentRole)" description="当前角色没有统计看板" />
+
   </div>
 </template>
 
 <script setup lang="ts">
-import { inject, ref, computed, onMounted, onUnmounted } from 'vue'
+import { inject, ref, computed, watch, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { createStatSnapshotTask, getDashboardStats, getStatSnapshotTask, type StatSnapshotTask } from '@/api/stat'
-import { canAccessPath, hasPermission } from '@/utils/permission'
+import { canAccessPath, hasAnyPermission, hasPermission } from '@/utils/permission'
 import { userSession } from '@/store/user'
 import StudentRecommendations from '@/views/job/StudentRecommendations.vue'
 import type { DashboardStats } from '@/api/types'
+import type { ManagedJob } from '@/api/jobWorkflow'
+import { getCompanyApplicants, getCompanyPostings, getCounselorOverview, reviewCounselorInternship, type CompanyApplicant, type CounselorOverview } from '@/api/workspaceDashboard'
+import { displayJobTitle, workspaceDisplayName as username, workspaceRole as currentRole } from '@/utils/workspacePresentation'
+import { useRouter } from 'vue-router'
+import { listApplications, type Application } from '@/api/chat'
 
-const currentRole = computed(() => (userSession.roles[0] || '').replace(/^ROLE_/i,'').toLowerCase())
-const username = computed(() => userSession.userInfo.realName || userSession.userInfo.username || userSession.userInfo.name || '用户')
 
+const router = useRouter()
 const resumeScore = inject('workspaceResumeScore', ref<number | null>(null))
 const studentPresentation = computed(() => currentRole.value === 'student' && hasPermission('student:profile:view'))
 
@@ -410,68 +338,87 @@ const roleLabels: Record<string, string> = {
 const roleText = computed(() => roleLabels[currentRole.value] || userSession.roles[0] || '就业')
 const currentDate = computed(() => new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }))
 
-const statusTagMap: Record<string, '' | 'success' | 'warning' | 'danger' | 'info'> = {
-  '初筛通过': 'success',
-  '面试待安排': 'warning',
-  '企业已查看': 'info',
-  '已发意向书': 'danger'
-}
-
-// TODO: Replace the existing sample applications with dashboard application totals when available.
-// 1. 学生数据
-const studentApplications = ref([
-  { jobTitle: '前端开发工程师', company: '杭州星澜软件', salary: '8k-12k', applyDate: '2026-10-02', matchScore: 92, status: '面试待安排' },
-  { jobTitle: 'Java 后端助理', company: '数智网络创新基地', salary: '9k-13k', applyDate: '2026-10-05', matchScore: 86, status: '初筛通过' },
-  { jobTitle: 'AI 交互测试实习生', company: '未来科技创新工场', salary: '200/天', applyDate: '2026-10-06', matchScore: 78, status: '企业已查看' }
-])
+const studentApplications = ref<Application[] | null>(null)
+const countStudentApplications = (...statuses: number[]) =>
+  studentApplications.value?.filter(item => statuses.includes(item.status)).length ?? 0
+const pendingInterviews = computed(() => countStudentApplications(3))
 
 const applicationStages = computed(() => [
-  { label: '已投递', count: studentApplications.value.length },
-  { label: '通过初筛', count: studentApplications.value.filter(item => item.status === '初筛通过' || item.status === '面试待安排' || item.status === '已发意向书').length },
-  { label: '待面试', count: studentApplications.value.filter(item => item.status === '面试待安排' || item.status === '已发意向书').length },
-  { label: '收到 Offer', count: studentApplications.value.filter(item => item.status === '已发意向书').length }
+  { label: '已投递', count: studentApplications.value?.length ?? 0 },
+  { label: '已查看及后续', count: countStudentApplications(2, 3, 4) },
+  { label: '已邀约面试', count: pendingInterviews.value },
+  { label: '录用意向', count: countStudentApplications(4) }
 ])
 const applicationStage = computed(() => applicationStages.value.reduce((last, step, index) => step.count ? index : last, -1))
 
 // 2. 辅导员数据
-const counselorPendingList = ref([
-  { id: 1, studentName: '张子轩', studentId: '20220108', company: '杭州知行科技有限公司', post: '软件测试实习生', submitTime: '2026-10-08 09:20' },
-  { id: 2, studentName: '李梦琪', studentId: '20220142', company: '上海互联新程信息技术', post: '前端开发助理', submitTime: '2026-10-08 10:15' },
-  { id: 3, studentName: '王浩宇', studentId: '20220215', company: '苏州汇通数据中心', post: '运维工程师', submitTime: '2026-10-07 16:40' }
-])
-
-const handlePass = (row: any) => {
-  ElMessage.success(`已通过学生【${row.studentName}】的实习申报，流转至下一审批节点`)
-  counselorPendingList.value = counselorPendingList.value.filter(item => item.id !== row.id)
+const counselorOverview = ref<CounselorOverview | null>(null)
+const reviewing = ref(false)
+let dashboardSignal: AbortSignal
+async function loadCounselor(signal: AbortSignal) {
+  const result = await getCounselorOverview(signal)
+  if (!signal.aborted) counselorOverview.value = result
 }
-
-const handleReject = (row: any) => {
-  ElMessageBox.prompt('请输入退回原因：', '退回实习申请', {
-    confirmButtonText: '确定退回',
-    cancelButtonText: '取消',
-    inputPattern: /\S+/,
-    inputErrorMessage: '原因不能为空'
-  }).then(({ value }) => {
-    ElMessage.warning(`已将【${row.studentName}】的申请退回，驳回理由：${value}`)
-    counselorPendingList.value = counselorPendingList.value.filter(item => item.id !== row.id)
-  }).catch(() => {})
+async function handleReview(id: number, approve: boolean) {
+  const signal = dashboardSignal
+  reviewing.value = true
+  try {
+    const comment = approve
+      ? (await ElMessageBox.confirm('通过后将送院系审批。', '确认通过'), '')
+      : (await ElMessageBox.prompt('请输入退回原因', '退回实习申请', {
+          inputValidator: value => !!value?.trim() && value.trim().length <= 500 || '请填写 1–500 字的退回原因'
+        })).value.trim()
+    if (signal.aborted) return
+    await reviewCounselorInternship(id, approve, comment)
+    ElMessage.success(approve ? '已送院系审批' : '已退回学生')
+    await loadCounselor(signal)
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close' && !signal.aborted) {
+      void loadCounselor(signal).catch(() => { counselorOverview.value = null })
+    }
+  } finally {
+    reviewing.value = false
+  }
 }
-
-// 3. 企业 HR 数据
-const hrCandidateList = ref([
-  { candidateName: '林依晨', major: '软件工程', targetJob: 'Web前端开发工程师', aiScore: 93, status: '待初筛' },
-  { candidateName: '陈伟霆', major: '计算机科学与技术', targetJob: 'Java开发工程师', aiScore: 89, status: '待初筛' },
-  { candidateName: '赵若楠', major: '数据科学与大数据', targetJob: '数据分析助理', aiScore: 85, status: '已进入面试' }
+const applicants = ref<CompanyApplicant[] | null>(null)
+const companyJobs = ref<ManagedJob[] | null>(null)
+const applicantPage = ref(1)
+const postingPage = ref(1)
+const applicantStatus: Record<number, string> = { 1: '待初筛', 2: '已查看', 3: '已邀约面试', 4: '已发录用意向', 5: '已结束' }
+const postingStatus: Record<number, string> = { 0: '待审核', 1: '已发布', 2: '已下线' }
+const counselorMetrics = computed(() => [
+  { label: '待处理实习审批', value: counselorOverview.value?.pendingCount ?? '—', note: '所带班级待辅导员审批' },
+  { label: '班级录用意向率', value: counselorOverview.value?.students ? (100 * counselorOverview.value.offers / counselorOverview.value.students).toLocaleString('zh-CN', { maximumFractionDigits: 1 }) + '%' : '—', note: '收到录用意向的学生数 ÷ 班级可见学生数' },
+  { label: '实习周报未交', value: counselorOverview.value?.missingWeeks ?? '—', note: '获批实习每满 7 天应交一篇' },
+  { label: '已完成三方评价', value: counselorOverview.value?.completedEvaluations ?? '—', note: '学生、企业、学校均已提交' }
+])
+const counselorDistribution = computed(() => [
+  { label: '收到录用意向', value: counselorOverview.value?.offers ?? '—' },
+  { label: '实习中', value: counselorOverview.value?.interning ?? '—' },
+  { label: '求职中', value: counselorOverview.value?.seeking ?? '—' },
+  { label: '需要关注', value: counselorOverview.value?.followUps.length ?? '—' }
+])
+const hrMetrics = computed(() => [
+  { label: '已发布岗位', value: companyJobs.value?.filter(job => job.status === 1).length ?? '—' },
+  { label: '收到简历', value: applicants.value?.length ?? '—' },
+  { label: '待面试', value: applicants.value?.filter(row => row.status === 3).length ?? '—' },
+  { label: '已发 Offer', value: applicants.value?.filter(row => row.status === 4).length ?? '—' }
+])
+const applicantsByJob = computed(() => {
+  const totals = new Map<number, number>()
+  for (const row of applicants.value ?? []) totals.set(row.jobId, (totals.get(row.jobId) ?? 0) + 1)
+  return totals
+})
+const departmentMetrics = computed(() => [
+  { label: '全院就业率', value: rateLabel.value, note: '沿用统计接口的录用意向口径' },
+  { label: '实习中', value: '—', note: 'TODO · 缺少院系实习人数' },
+  { label: '求职中', value: '—', note: 'TODO · 缺少院系求职人数' },
+  { label: '需要关注', value: '—', note: 'TODO · 缺少统一预警聚合' }
 ])
 
-// 4. 管理员数据
-const adminMajorStats = ref([
-  { major: '计算机科学与技术', totalStudents: 120, employedCount: 104, rate: 86.6, internshipDone: 95 },
-  { major: '软件工程', totalStudents: 110, employedCount: 96, rate: 87.2, internshipDone: 98 },
-  { major: '人工智能', totalStudents: 65, employedCount: 56, rate: 86.1, internshipDone: 92 },
-  { major: '信息安全', totalStudents: 60, employedCount: 45, rate: 75.0, internshipDone: 88 }
-])
-
+function openCandidate(applicationId: number, action: 'invite' | 'resume') {
+  void router.push({ path: '/chat', query: { applicationId: String(applicationId), action } })
+}
 // ================= 就业数据大屏统计（GET /api/stat/dashboard） =================
 // 统计未加载时显示零值与明确状态，不以演示数字冒充接口结果。
 const statsReady = ref(false)
@@ -482,6 +429,21 @@ const stats = ref<DashboardStats>({
   industryDistribution: [],
   salaryStats: { avgSalary: 0, maxSalary: 0, minSalary: 0 }
 })
+const rateLabel = computed(() => statsReady.value && stats.value.totalGraduates > 0
+  ? `${stats.value.employmentRate}%` : '—')
+
+function exportEmploymentReport() {
+  if (currentRole.value !== 'admin' || !hasPermission('stat:dashboard:view') || !statsReady.value) return
+  const data = stats.value
+  const csv = ['指标,数值', `毕业生人数,${data.totalGraduates}`, `录用意向人数（估算）,${data.employedCount}`,
+    `就业率（录用意向口径）,${data.totalGraduates ? data.employmentRate + '%' : '无样本'}`].join('\r\n')
+  const url = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = '院系就业报表.csv'
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 const snapshotStatusLabels = { QUEUED: '等待生成', COMPLETED: '快照已保存', FAILED: '生成失败，可重新提交' }
 const snapshotTask = ref<StatSnapshotTask>()
@@ -535,19 +497,53 @@ onUnmounted(() => {
   if (snapshotTimer !== undefined) clearTimeout(snapshotTimer)
 })
 
-onMounted(async () => {
-  // 数据由后端按持有看板权限的角色的数据范围汇总。
-  if (!hasPermission('stat:dashboard:view')) return
-  try {
-    stats.value = await getDashboardStats()
-    statsReady.value = true
-  } catch {
-    // 请求失败保持“数据未加载”状态。
+watch([currentRole, () => userSession.revision], ([role], _, onCleanup) => {
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  const { signal } = controller
+  statsReady.value = false
+  counselorOverview.value = null
+  dashboardSignal = signal
+  companyJobs.value = null
+  applicants.value = null
+  studentApplications.value = null
+  applicantPage.value = 1
+  postingPage.value = 1
+  if (role === 'student') {
+    void listApplications().then(result => {
+      if (!signal.aborted) studentApplications.value = result
+    }).catch(() => {})
   }
-})
+  if (role === 'admin' && hasPermission('stat:dashboard:view')) {
+    void getDashboardStats(signal).then(result => {
+      if (signal.aborted) return
+      stats.value = result
+      statsReady.value = true
+    }).catch(() => {})
+  }
+  if (role === 'counselor' && hasPermission('stat:dashboard:view')) {
+    void loadCounselor(signal).catch(() => {})
+  }
+  if (role === 'hr') {
+    if (hasAnyPermission(['job:post:publish', 'job:post:edit'])) {
+      void getCompanyPostings(signal).then(result => {
+        if (!signal.aborted) companyJobs.value = result
+      }).catch(() => {})
+    }
+    if (hasPermission('resume:candidate:view')) {
+      void getCompanyApplicants(signal).then(result => {
+        if (!signal.aborted) applicants.value = result
+      }).catch(() => {})
+    }
+  }
+}, { immediate: true })
+
 </script>
 
 <style scoped>
+.dashboard-distribution { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.dashboard-distribution > div { background: var(--tint-teal); border-radius: 14px; padding: 14px; }
+.dashboard-distribution dd { margin: 4px 0 0; color: var(--title-color); font-size: 24px; font-weight: 700; }
 .dashboard-page {
   max-width: 1440px;
   margin-inline: auto;

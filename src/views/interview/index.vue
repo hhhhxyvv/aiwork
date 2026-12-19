@@ -1,7 +1,6 @@
 <template>
   <div class="interview-container">
     <h1 class="workspace-heading">{{ mode === 'simulation' ? 'AI 模拟面试' : '面试辅导' }}</h1>
-    <el-alert v-if="mode !== 'simulation'" title="统计、候选人、帮扶台账和题库为本地演示；摄像头仅本机预览，未上传录制视频。评分请求依赖面试业务接口。" type="info" :closable="false" />
     <template v-if="mode !== 'simulation'">
       <el-card v-if="hasPermission('interview:question:manage')" style="margin:16px 0">
         <template #header>模拟题库（本地演示）</template>
@@ -91,33 +90,32 @@
       </div>
 
       <!-- ================= 3. 辅导员：班级面试学情与帮扶台账 ================= -->
-      <div v-if="hasPermission('student:warning:view')" class="role-box">
+      <div v-if="workspaceRole === 'counselor' && hasAnyPermission(['student:warning:view','interview:stats:view'])" class="role-box">
         <el-card shadow="hover">
           <template #header>
             <div class="header-flex">
               <div>
                 <span class="section-title">班级面试学情监控与帮扶台账</span>
-                <span class="sub-tip">全班 45 人，已模考 37 人，低分预警 5 人</span>
+                <span v-if="counselorParticipantCount !== null" class="sub-tip">参加练习 {{ counselorParticipantCount }} 人，低分预警 {{ counselorStudents.length }} 人</span>
               </div>
               <div>
-                <el-button v-permission="'interview:training:remind'" type="primary" plain @click="remindStudents">一键催促未参训 (8人)</el-button>
-                <el-button v-permission="'interview:ledger:export'" type="success" @click="exportLedger">导出帮扶台账 (Excel)</el-button>
+                <el-button v-permission="'interview:training:remind'" type="primary" plain disabled title="催促接口暂未接入">一键催促未参训</el-button>
+                <el-button v-permission="'interview:ledger:export'" type="success" disabled title="台账导出暂未接入">导出帮扶台账 (Excel)</el-button>
               </div>
             </div>
           </template>
-          <el-table :data="counselorStudents" stripe style="width: 100%">
+          <el-table :data="counselorStudents" v-loading="counselorStatsLoading" stripe style="width: 100%" :empty-text="counselorEmptyText">
             <el-table-column prop="name" label="姓名" width="100" />
-            <el-table-column prop="studentId" label="学号" width="130" />
-            <el-table-column prop="targetRole" label="求职意向" width="140" />
-            <el-table-column prop="score" label="最高分" width="100" align="center">
+            <el-table-column prop="className" label="班级" width="150" />
+            <el-table-column prop="avgScore" label="答题均分" width="110" align="center">
               <template #default="{ row }">
-                <span :class="row.score < 60 ? 'text-danger font-bold' : ''">{{ row.score }} 分</span>
+                <span>{{ row.avgScore == null ? '—' : row.avgScore + ' 分' }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="weakness" label="AI 核心诊断薄弱项" min-width="220" />
+            <el-table-column prop="lowCount" label="低于 60 分的答题轮数" min-width="180" />
             <el-table-column label="管理操作" width="140" align="center">
               <template #default="{ row }">
-                <el-button v-permission="'interview:coaching:record'" link type="primary" @click="talkStudent(row)">{{ row.talked ? '已约谈' : '一键约谈' }}</el-button>
+                <el-button v-permission="'interview:coaching:record'" link type="primary" disabled title="约谈接口暂未接入">一键约谈</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -126,7 +124,7 @@
 
       <!-- ================= 4. 学生：真视频摄像头实战面试 ================= -->
     </template>
-    <div v-if="mode !== 'management' && hasPermission('interview:practice:use')" class="role-box">
+    <div v-if="workspaceRole === 'student' && mode !== 'management' && hasPermission('interview:practice:use')" class="role-box">
       <!-- 准备接通卡片 -->
       <div v-if="mode === 'simulation' && !isInterviewing" class="interview-preparation">
         <ol class="prep-steps" aria-label="面试进度">
@@ -162,7 +160,7 @@
                 <label for="practice-job">本次练习岗位</label>
                 <select id="practice-job" v-model="selectedApplication" class="prep-job" :disabled="starting || jobsLoading">
                   <option :value="null">通用简历练习</option>
-                  <option v-for="job in practiceJobs" :key="job.applicationId" :value="job.applicationId">{{ job.jobTitle }}</option>
+                  <option v-for="job in practiceJobs" :key="job.applicationId" :value="job.applicationId">{{ displayJobTitle(job.jobTitle) }}</option>
                 </select>
                 <p v-if="jobsLoading" class="prep-note">正在读取已投递岗位…</p>
                 <p v-else-if="jobsFailed" class="prep-note">岗位读取失败 <el-button link type="primary" @click="loadPracticeJobs">重试</el-button></p>
@@ -280,6 +278,7 @@
 
 <script setup lang="ts">
 import { hasPermission, hasAnyPermission } from '@/utils/permission'
+import { displayJobTitle, workspaceRole } from '@/utils/workspacePresentation'
 
 import { computed, ref, onBeforeUnmount, onMounted, nextTick, watch } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -287,6 +286,7 @@ import { finishInterview, getInterviewSpeech, type InterviewVoice, listInterview
 import { useRoute } from 'vue-router'
 import { getMyResume } from '@/api/resume'
 import type { InterviewRecord, ResumeVO } from '@/api/types'
+import request from '@/utils/request'
 
 const route = useRoute()
 const { mode } = defineProps<{ mode?: 'simulation' | 'management' }>()
@@ -309,13 +309,37 @@ const passCandidate = (row: any) => { row.status = 'passed'; ElMessage.success(`
 const rejectCandidate = (row: any) => { row.status = 'rejected'; ElMessage.info(`已淘汰该候选人并归档至人才库`) }
 
 // 3. 辅导员数据
-const counselorStudents = ref([
-  { name: '张同学', studentId: '2021030101', targetRole: '前端工程师', score: 54, weakness: '技术陈述无条理、语速偏快', talked: false },
-  { name: '李同学', studentId: '2021030102', targetRole: 'Java开发', score: 58, weakness: 'STAR 原则缺失、量化数据少', talked: true }
-])
-const remindStudents = () => ElMessage.success('已给未模考同学推送督导通知！')
-const exportLedger = () => ElMessage.success('就业帮扶台账 Excel 导出成功！')
-const talkStudent = (row: any) => { row.talked = true; ElMessage.success(`已发起对 ${row.name} 的帮扶约谈并计入台账`) }
+interface CounselorWarning {
+  realName: string | null
+  className: string | null
+  avgScore: number | null
+  lowCount: number
+}
+const counselorWarnings = ref<CounselorWarning[]>([])
+const counselorParticipantCount = ref<number | null>(null)
+const counselorStatsLoading = ref(false)
+const counselorEmptyText = computed(() => {
+  if (!hasPermission('interview:stats:view')) return '当前账号缺少面试统计查看权限'
+  if (counselorStatsLoading.value) return '正在加载面试统计'
+  if (counselorParticipantCount.value === null) return '面试统计加载失败，请刷新重试'
+  return '暂无达到预警条件的学生（至少两轮得分低于 60 分）'
+})
+const counselorStudents = computed(() => counselorWarnings.value.map(row => ({
+  ...row, name: row.realName?.trim() || '未登记姓名'
+})))
+onMounted(async () => {
+  if (workspaceRole.value !== 'counselor' || !hasPermission('interview:stats:view')) return
+  counselorStatsLoading.value = true
+  try {
+    const result = await request.get<unknown, { participantCount: number; lowScoreStudents: CounselorWarning[] }>('/interview/counselor/stats')
+    counselorWarnings.value = result.lowScoreStudents ?? []
+    counselorParticipantCount.value = result.participantCount
+  } catch {
+    counselorParticipantCount.value = null
+  } finally {
+    counselorStatsLoading.value = false
+  }
+})
 
 // ================= 4. 学生实战视频面试核心逻辑 =================
 const isSpeaking = ref(false)

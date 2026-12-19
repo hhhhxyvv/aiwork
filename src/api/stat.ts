@@ -1,25 +1,5 @@
 import request from '@/utils/request'
-import { mockOrReal } from './_mock'
 import type { DashboardStats } from './types'
-
-/** Mock 统计数据 */
-const mockStats: DashboardStats = {
-  employmentRate: 84.2,
-  totalGraduates: 355,
-  employedCount: 301,
-  industryDistribution: [
-    { name: '互联网/软件', value: 128 },
-    { name: '智能制造', value: 54 },
-    { name: '金融服务', value: 47 },
-    { name: '教育科研', value: 38 },
-    { name: '其他行业', value: 34 }
-  ],
-  salaryStats: {
-    avgSalary: 8600,
-    maxSalary: 25000,
-    minSalary: 4500
-  }
-}
 
 /** 后端 MetricItem 结构（DashboardVO.MetricItem：label/value/sampleTotal） */
 interface BackendMetricItem {
@@ -68,7 +48,8 @@ const adaptDashboardStats = (raw: Record<string, unknown>): DashboardStats => {
     : (raw.industryDistribution as DashboardStats['industryDistribution']) || []
 
   // ---- 薪资分析：固定区间计数 → 平均/最高/最低（按岗位数加权） ----
-  let salaryStats = raw.salaryStats as DashboardStats['salaryStats']
+  let salaryStats = (raw.salaryStats as DashboardStats['salaryStats'] | undefined) ??
+    { avgSalary: 0, maxSalary: 0, minSalary: 0 }
   if (isMetricList(raw.salaryAnalysis)) {
     const buckets = raw.salaryAnalysis
       .map((i) => ({ range: SALARY_RANGE_MAP[i.label], count: Number(i.value || 0) }))
@@ -92,11 +73,9 @@ const adaptDashboardStats = (raw: Record<string, unknown>): DashboardStats => {
  * 获取就业数据大屏统计（就业率 / 行业分布 / 薪资聚合）
  * 真实后端: GET /api/stat/dashboard
  */
-export function getDashboardStats() {
-  return mockOrReal<DashboardStats>(
-    () => ({ ...mockStats }),
-    () => request.get('/stat/dashboard').then((raw) => adaptDashboardStats(raw as unknown as Record<string, unknown>))
-  )
+export async function getDashboardStats(signal?: AbortSignal) {
+  const raw = await request.get<unknown, Record<string, unknown>>('/stat/dashboard', { signal })
+  return adaptDashboardStats(raw)
 }
 
 export interface StatSnapshotTask {

@@ -73,7 +73,7 @@
               <el-avatar :size="32" class="user-avatar">
                 <el-icon><UserFilled /></el-icon>
               </el-avatar>
-              <span class="username">{{ currentUsername }}</span>
+              <span class="username">{{ workspaceDisplayName }}</span>
               <el-icon><ArrowDown /></el-icon>
             </span>
             <template #dropdown>
@@ -102,6 +102,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { canAccessPath, getLandingPath } from '@/utils/permission'
 import { userSession, clearSession } from '@/store/user'
+import { workspaceDisplayName, workspaceRole } from '@/utils/workspacePresentation'
 import { getMyResume } from '@/api/resume'
 import { hasPermission } from '@/utils/permission'
 import {
@@ -128,7 +129,6 @@ const router = useRouter()
 const isCollapse = ref(window.matchMedia('(max-width: 760px)').matches)
 
 // 展示共享会话的用户信息
-const currentUsername = computed(() => userSession.userInfo.realName || userSession.userInfo.name || userSession.userInfo.username || '用户')
 
 // 角色名称映射
 const roleNameMap: Record<string, string> = {
@@ -140,7 +140,7 @@ const roleNameMap: Record<string, string> = {
 }
 
 // 菜单只按服务器实际授权过滤
-const isStudent = computed(() => userSession.roles.some(role => /^(role_)?student$/i.test(role)))
+const isStudent = computed(() => workspaceRole.value === 'student')
 const studentMenuOrder = ['/dashboard', '/job', '/resume', '/ai-interview', '/practice', '/chat', '/policy', '/interview']
 const menuList = computed(() => {
   const menus = userSession.menus.filter(item => item.showInSidebar && canAccessPath(item.path))

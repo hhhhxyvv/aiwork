@@ -135,7 +135,7 @@
 
             <p class="qr-tip">
               <template v-if="qrStatus === 'SCANNED'">已扫码，请在手机上点击“确认登录”</template>
-              <template v-else-if="qrStatus === 'CONFIRMED'">登录成功，正在跳转…</template>
+              <template v-else-if="qrStatus === 'CONFIRMED'">已确认</template>
               <template v-else-if="qrLoading">正在生成二维码…</template>
               <template v-else-if="qrStatus === 'EXPIRED'">二维码已失效，点击上方重新生成</template>
               <template v-else-if="qrStatus === 'CANCELED'">手机端已取消登录，点击上方重新生成</template>
@@ -245,8 +245,12 @@ const router = useRouter()
 // 所有登录方式使用服务器实时授权决定落点。
 const finishLogin = async (result: { token: string }) => {
   await acceptLogin(result)
-  ElMessage.success('登录成功，正在跳转...')
   await router.replace(getLandingPath())
+  if (router.currentRoute.value.path === '/login') {
+    ElMessage.error('登录会话未能建立，请重新登录')
+    return
+  }
+  ElMessage.success({ message: '登录成功', duration: 2400, appendTo: document.body })
 }
 
 // 表单数据（角色由后端根据账号密码查询返回，登录页不再选择）

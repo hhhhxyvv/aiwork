@@ -42,10 +42,10 @@
             <strong>{{ item.peerName }}</strong
             ><el-badge :value="item.unread" :hidden="!item.unread" />
           </div>
-          <p>{{ item.job.jobTitle }}</p>
+          <p>{{ displayJobTitle(item.job.jobTitle) }}</p>
           <small>{{ item.lastMessage?.content || "开始沟通吧" }}</small>
         </button>
-        <details v-if="applications.length">
+        <details v-if="workspaceRole === 'student' && applications.length">
           <summary>我的投递 · 继续沟通</summary>
           <div v-for="app in applications" :key="app.applicationId">
             <button
@@ -53,7 +53,7 @@
               :disabled="app.publisherRole !== 'HR'"
               @click="openApplication(app.applicationId)"
             >
-              {{ app.jobTitle }}
+              {{ displayJobTitle(app.jobTitle) }}
               <small>{{
                 app.publisherRole === "HR" ? "进入会话" : "暂不支持 HR 聊天"
               }}</small>
@@ -64,7 +64,7 @@
             </el-button>
           </div>
         </details>
-        <details v-if="applicants.length">
+        <details v-if="workspaceRole === 'hr' && applicants.length">
           <summary>投递候选人</summary>
           <button
             v-for="app in applicants"
@@ -72,7 +72,7 @@
             class="application"
             @click="openApplication(app.applicationId)"
           >
-            {{ app.realName }} · {{ app.jobTitle }}
+            {{ app.realName }} · {{ displayJobTitle(app.jobTitle) }}
           </button>
         </details>
       </aside>
@@ -82,7 +82,7 @@
           ><strong>{{ current.peerName }}</strong
           ><span class="muted"
             >{{ current.peerOnline ? "在线" : "离线" }} ·
-            {{ current.job.jobTitle }}</span
+            {{ displayJobTitle(current.job.jobTitle) }}</span
           >
         </div>
         <div class="messages" ref="messagePane" @scroll="onScroll">
@@ -163,7 +163,7 @@
       </section>
       <aside class="context" v-if="current">
         <h3>沟通岗位</h3>
-        <h4>{{ current.job.jobTitle }}</h4>
+        <h4>{{ displayJobTitle(current.job.jobTitle) }}</h4>
         <p>{{ current.job.city }}</p>
         <p class="salary">
           {{ current.job.minSalary }}–{{ current.job.maxSalary }} 元/月
@@ -240,6 +240,7 @@ import {
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { userSession } from "@/store/user";
+import { displayJobTitle, workspaceRole } from "@/utils/workspacePresentation";
 import { canAccessPath, hasPermission } from "@/utils/permission";
 import request from "@/utils/request";
 import {
@@ -562,11 +563,12 @@ async function retryQueued(item: QueuedMessage) {
     sending.value = false;
   }
 }
-async function openApplication(id: number) {
+async function openApplication(id: number, previewResume = false) {
   try {
     const c = await openChat(id);
     await syncChats();
     await select(c.id);
+    if (previewResume && canReadResume.value) await showResume();
   } catch {
     error.value = "无法打开该投递的会话";
   }
@@ -649,8 +651,8 @@ onMounted(async () => {
   document.addEventListener("visibilitychange", foreground);
   await load();
   try {
-    applications.value = await listApplications();
-    if (hasPermission("resume:candidate:view")) {
+    if (workspaceRole.value === "student") applications.value = await listApplications();
+    if (workspaceRole.value === "hr" && hasPermission("resume:candidate:view")) {
       const page = (await request.get("/job/hr/applicants", {
         params: { pageSize: 100 },
       })) as any;
@@ -660,6 +662,15 @@ onMounted(async () => {
   const id = Number(route.query.conversation);
   if (id && conversations.value.some((i) => i.conversation.id === id))
     await select(id);
+  const applicationId = Number(route.query.applicationId);
+  const action = route.query.action;
+  if (workspaceRole.value === "hr" && hasPermission("resume:candidate:view")
+      && Number.isSafeInteger(applicationId) && applicationId > 0
+      && (action === "resume" || (action === "invite" && hasPermission("resume:candidate:invite")))) {
+    await openApplication(applicationId, action === "resume");
+    const { applicationId: ignoredId, action: ignoredAction, ...query } = route.query;
+    await router.replace({ path: route.path, query });
+  }
 });
 watch(
   () => route.query.conversation,

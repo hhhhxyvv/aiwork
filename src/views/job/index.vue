@@ -11,7 +11,7 @@
         </template>
         <el-alert v-if="auditFailed" title="待审核岗位加载失败，请刷新重试" type="error" :closable="false" />
         <el-table v-loading="auditLoading" :data="adminAuditList" row-key="id" stripe empty-text="暂无待审核岗位">
-          <el-table-column prop="jobTitle" label="岗位名称" min-width="150" />
+          <el-table-column label="岗位名称" min-width="150"><template #default="{ row }">{{ displayJobTitle(row.jobTitle) }}</template></el-table-column>
           <el-table-column prop="publisherId" label="发布人 ID" width="100" />
           <el-table-column prop="industryType" label="行业" min-width="110" />
           <el-table-column prop="city" label="城市" width="100" />
@@ -47,7 +47,7 @@
         </template>
         <el-alert v-if="ownFailed" title="岗位加载失败，请刷新重试" type="error" :closable="false" />
         <el-table v-loading="ownLoading" :data="hrJobList" row-key="id" stripe empty-text="暂无发布岗位">
-          <el-table-column prop="jobTitle" label="岗位名称" min-width="150" />
+          <el-table-column label="岗位名称" min-width="150"><template #default="{ row }">{{ displayJobTitle(row.jobTitle) }}</template></el-table-column>
           <el-table-column prop="industryType" label="行业" min-width="110" />
           <el-table-column prop="city" label="城市" width="100" />
           <el-table-column label="月薪（元）" width="140">
@@ -129,7 +129,7 @@
           <ul v-if="studentJobs.length" class="student-job-list">
             <li v-for="job in studentJobs" :key="job.id" class="student-job-card">
               <div class="student-job-content">
-                <h3>{{ job.jobTitle }}</h3>
+                <h3>{{ displayJobTitle(job.jobTitle) }}</h3>
                 <div class="job-meta">
                   <el-tag v-if="job.city" type="info">{{ job.city }}</el-tag>
                   <el-tag v-if="job.industryType" type="info">{{ job.industryType }}</el-tag>
@@ -181,7 +181,8 @@
 import { hasPermission, hasAnyPermission } from '@/utils/permission'
 
 import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { displayJobTitle } from '@/utils/workspacePresentation'
 import { ElMessage } from 'element-plus'
 import { getStudentJobs, getStudentJobsByCursor, type StudentJob } from '@/api/jobRecommendations'
 import { auditJob, createJob, editJob, getOwnJobs, getPendingJobs, type CommandOutcome, type JobForm, type ManagedJob } from '@/api/jobWorkflow'
@@ -198,6 +199,7 @@ const cursorMode = ref<boolean | null>(null)
 const nextCursor = ref<string>()
 const failedCursor = ref<string>()
 const route = useRoute()
+const router = useRouter()
 const keyword = ref(typeof route?.query?.keyword === 'string' ? route.query.keyword.slice(0, 100).trim() : '')
 const city = ref('')
 // TODO: Replace common city suggestions with the complete location catalogue when available.
@@ -374,6 +376,13 @@ function openJobForm(job?: ManagedJob) {
   }
   publishVisible.value = true
 }
+
+watch(() => route.query.publish, value => {
+  if (value !== '1' || !hasPermission('job:post:publish')) return
+  openJobForm()
+  const { publish, ...query } = route.query
+  void router.replace({ path: route.path, query })
+}, { immediate: true })
 
 async function submitJobPublish() {
   const id = editingId.value

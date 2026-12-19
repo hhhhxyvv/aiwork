@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" :title="job?.jobTitle" width="min(660px, 94vw)" class="job-detail-dialog">
+  <el-dialog v-model="visible" :title="job ? displayJobTitle(job.jobTitle) : ''" width="min(660px, 94vw)" class="job-detail-dialog">
     <template v-if="job">
       <div class="detail-summary">
         <p v-if="job.minSalary != null && job.maxSalary != null" class="detail-pay">
@@ -17,7 +17,7 @@
     </template>
     <template #footer>
       <el-button @click="visible = false">关闭</el-button>
-      <el-button v-if="hasPermission('job:apply:submit')" type="primary" :loading="applying"
+      <el-button v-if="workspaceRole === 'student' && hasPermission('job:apply:submit')" type="primary" :loading="applying"
                  @click="apply">{{ processing ? '投递处理中' : applying ? '提交中' : '投递简历' }}</el-button>
     </template>
   </el-dialog>
@@ -32,6 +32,7 @@ import {
   pendingApplication, recordJobView, submitJobApplication, waitForJobApplication, type StudentJob
 } from '@/api/jobRecommendations'
 import { userSession } from '@/store/user'
+import { displayJobTitle, workspaceRole } from '@/utils/workspacePresentation'
 
 import { listApplications, openChat } from '@/api/chat'
 

@@ -6,7 +6,7 @@
       </div>
       <div class="header-actions">
         <!-- 学生才显示申报按钮 -->
-        <el-button v-if="hasPermission('internship:apply:submit')" type="primary" @click="applyDialogVisible = true">
+        <el-button v-if="workspaceRole === 'student' && hasPermission('internship:apply:submit')" type="primary" @click="applyDialogVisible = true">
           <el-icon><Plus /></el-icon> 提交新的实习申请
         </el-button>
       </div>
@@ -46,7 +46,7 @@
         </div>
 
         <!-- 学生视角：我的申报与进度轴 -->
-        <div v-if="hasPermission('internship:apply:view')" class="student-apply-panel">
+        <div v-if="workspaceRole === 'student' && hasPermission('internship:apply:view')" class="student-apply-panel">
           <el-card shadow="never">
             <template #header>
               <div class="panel-header">
@@ -78,12 +78,12 @@
           </el-card>
         </div>
 
-        <el-empty v-if="hasPermission('internship:apply:submit') && !hasAnyPermission(['internship:apply:view','internship:apply:audit'])" description="还没有可查看的实习申请">
+        <el-empty v-if="workspaceRole === 'student' && hasPermission('internship:apply:submit') && !hasPermission('internship:apply:view')" description="还没有可查看的实习申请">
           <el-button type="primary" @click="applyDialogVisible = true">提交新的实习申请</el-button>
         </el-empty>
 
         <!-- 企业 HR 视角：企业接收实习生名单 -->
-        <div v-if="hasPermission('internship:apply:view')" class="hr-panel">
+        <div v-if="workspaceRole === 'hr' && hasPermission('internship:apply:view')" class="hr-panel">
           <el-card shadow="never">
             <template #header>
               <span>本公司在岗实习生管理</span>
@@ -109,7 +109,7 @@
           <template #header>
             <div class="panel-header">
               <span>实习日志互动记录</span>
-              <el-button v-if="hasPermission('internship:log:submit')" type="primary" size="small" @click="logDialogVisible = true">
+              <el-button v-if="workspaceRole === 'student' && hasPermission('internship:log:submit')" type="primary" size="small" @click="logDialogVisible = true">
                 填写本周实习日志
               </el-button>
             </div>
@@ -202,6 +202,7 @@
 
 <script setup lang="ts">
 import { hasPermission, hasAnyPermission } from '@/utils/permission'
+import { workspaceRole } from '@/utils/workspacePresentation'
 
 import { ref, watchEffect } from 'vue'
 import { Plus } from '@element-plus/icons-vue'

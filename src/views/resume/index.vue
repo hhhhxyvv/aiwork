@@ -4,7 +4,7 @@
     <el-empty v-if="hasAnyPermission(['resume:candidate:invite','resume:candidate:reject']) && !hasPermission('resume:candidate:view')" description="已获得候选人操作权限；请配置候选人查看权限以选择记录。" />
     <el-empty v-if="hasPermission('student:archive:remind') && !hasAnyPermission(['student:list:view','student:warning:view'])" description="已获得建档提醒权限；请配置学生列表或预警查看权限以选择对象。" />
     <!-- ================= 1. HR 视角：应聘简历筛选池 ================= -->
-    <div v-if="hasPermission('resume:candidate:view')" class="hr-resume-view">
+    <div v-if="workspaceRole === 'hr' && hasPermission('resume:candidate:view')" class="hr-resume-view">
       <el-card shadow="hover">
         <template #header>
           <div class="header-box">
@@ -54,7 +54,8 @@
     </div>
 
     <!-- ================= 2. 辅导员视角：班级建档率与督查（班级维度按字符串 className 筛选） ================= -->
-    <div v-if="hasAnyPermission(['student:list:view','student:warning:view'])" class="counselor-resume-view">
+    <el-empty v-if="workspaceRole === 'counselor' && !hasPermission('student:list:view')" description="当前账号缺少学生列表查看权限，请联系权限管理员。" />
+    <div v-if="hasPermission('student:list:view')" class="counselor-resume-view">
       <el-card shadow="hover">
         <template #header>
           <div class="header-box">
@@ -68,30 +69,35 @@
           </div>
         </template>
 
-        <el-table :data="filteredArchive" stripe style="width: 100%">
-          <el-table-column prop="studentName" label="姓名" width="100" />
+        <el-alert v-if="archiveFailed" title="班级简历档案读取失败" type="error" :closable="false" />
+        <el-table :data="filteredArchive" v-loading="archiveLoading" stripe style="width: 100%">
+          <el-table-column prop="realName" label="姓名" width="100" />
           <el-table-column prop="className" label="班级" width="140" />
-          <el-table-column prop="title" label="简历标题" min-width="200" />
-          <el-table-column prop="templateCode" label="使用模板" width="110" align="center" />
+          <el-table-column prop="major" label="专业" min-width="160" />
+          <el-table-column label="建档状态" width="120">
+            <template #default="{ row }">{{ row.hasResume ? '已建档' : '未建档' }}</template>
+          </el-table-column>
           <el-table-column prop="integrityScore" label="简历完整度" width="160">
             <template #default="{ row }">
               <el-progress
+                v-if="row.integrityScore != null"
                 :percentage="row.integrityScore"
                 :color="row.integrityScore >= 80 ? '#67c23a' : '#e6a23c'"
               />
+              <span v-else>—</span>
             </template>
           </el-table-column>
         </el-table>
 
-        <div v-if="hasPermission('student:warning:view')" class="counselor-footer">
-          <p>全班 45 人，已完善简历 38 人，未建档 7 人。</p>
-          <el-button v-permission="'student:archive:remind'" type="primary" plain @click="counselorRemind">一键督促未建档同学</el-button>
+        <div v-if="!archiveLoading && !archiveFailed" class="counselor-footer">
+          <p>当前范围 {{ filteredArchive.length }} 人，已建档 {{ archivedCount }} 人，未建档 {{ filteredArchive.length - archivedCount }} 人。</p>
+          <el-button v-permission="'student:archive:remind'" type="primary" plain disabled title="提醒接口暂未接入">一键督促未建档同学</el-button>
         </div>
       </el-card>
     </div>
 
     <!-- ================= 3. 学生视角：在线智能写简历（内容统一整合进 parsedContent） ================= -->
-    <div v-if="hasAnyPermission(['student:profile:view','student:resume:edit','student:resume:upload','student:resume:download','student:resume:diagnose'])" class="student-resume-view">
+    <div v-if="workspaceRole === 'student' && hasAnyPermission(['student:profile:view','student:resume:edit','student:resume:upload','student:resume:download','student:resume:diagnose'])" class="student-resume-view">
       <el-card shadow="hover">
         <template #header>
           <div class="header-box">
@@ -206,6 +212,7 @@
 
 <script setup lang="ts">
 import { hasPermission, hasAnyPermission } from '@/utils/permission'
+import { workspaceRole } from '@/utils/workspacePresentation'
 
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -213,6 +220,7 @@ import { UploadFilled, Document } from '@element-plus/icons-vue'
 import type { UploadRequestOptions } from 'element-plus'
 import { updateResume, diagnoseResume, uploadResume, getMyResume, downloadMyResume } from '@/api/resume'
 import type { ResumeDTO, DiagnosisResult } from '@/api/types'
+import request from '@/utils/request'
 
 const filterKeyword = ref('')
 
@@ -232,25 +240,43 @@ const inviteInterview = (row: any) => { row.status = 'invited'; ElMessage.succes
 const rejectResume = (row: any) => { row.status = 'rejected'; ElMessage.info(`已标记为不合适并发送感谢信`) }
 
 // ================= 辅导员：班级维度筛选（传字符串 className，不再传数字 classId） =================
-const classList = ref(['软件2101班', '软件2102班', '大数据2101班'])
+const classList = computed(() => [...new Set(archiveList.value.map(row => row.className).filter(Boolean))])
 const selectedClassName = ref('')
 interface ArchiveRow {
-  id: number
-  studentName: string
+  studentId: number
+  realName: string
   className: string
-  title: string
-  templateCode: string
-  integrityScore: number
+  major: string
+  hasResume: boolean
+  integrityScore: number | null
 }
-const archiveList = ref<ArchiveRow[]>([
-  { id: 1, studentName: '张同学', className: '软件2101班', title: '张同学-前端开发求职简历', templateCode: 'classic', integrityScore: 88 },
-  { id: 2, studentName: '李同学', className: '软件2101班', title: '李同学-Java开发求职简历', templateCode: 'modern', integrityScore: 76 },
-  { id: 3, studentName: '王同学', className: '软件2102班', title: '王同学-数据分析求职简历', templateCode: 'classic', integrityScore: 64 }
-])
+const archiveList = ref<ArchiveRow[]>([])
+const archiveLoading = ref(false)
+const archiveFailed = ref(false)
 const filteredArchive = computed(() =>
   archiveList.value.filter(a => !selectedClassName.value || a.className === selectedClassName.value)
 )
-const counselorRemind = () => ElMessage.success('已给未完成简历的学生发送站内通知')
+const archivedCount = computed(() => filteredArchive.value.filter(row => row.hasResume).length)
+
+onMounted(async () => {
+  if (!hasPermission('student:list:view')) return
+  archiveLoading.value = true
+  try {
+    const rows: ArchiveRow[] = []
+    for (let pageNum = 1; ; pageNum++) {
+      const page = await request.get<unknown, { records: ArchiveRow[]; total: number }>('/resume/counselor/students', {
+        params: { pageNum, pageSize: 50 }
+      })
+      rows.push(...page.records)
+      if (!page.records.length || rows.length >= page.total) break
+    }
+    archiveList.value = rows
+  } catch {
+    archiveFailed.value = true
+  } finally {
+    archiveLoading.value = false
+  }
+})
 
 // ================= 学生：parsedContent 编辑 + integrityScore + AI 诊断 =================
 /** 简历表单（新契约）：教育/项目等经历统一整合进 parsedContent，不再分散填写 */
@@ -307,7 +333,7 @@ const handleDownloadFile = async () => {
 
 // 进入页面时加载已保存的简历（仅学生角色，/resume/detail 需要 RESUME_SELF_VIEW 权限）
 onMounted(async () => {
-  if (!hasPermission('student:profile:view')) return
+  if (workspaceRole.value !== 'student' || !hasPermission('student:profile:view')) return
   try {
     const detail = await getMyResume()
     if (detail) {
