@@ -47,6 +47,7 @@ export function listInterviewPracticeJobs() {
 }
 
 export type InterviewDifficulty = "easy" | "standard" | "pressure"
+export type InterviewScene = 'tech' | 'management' | 'general'
 export type InterviewVoice = 'male' | 'female'
 
 export function getInterviewSpeech(voice: InterviewVoice, text: string, signal: AbortSignal, background = false) {
@@ -55,12 +56,36 @@ export function getInterviewSpeech(voice: InterviewVoice, text: string, signal: 
   })
 }
 
-export function prepareInterviewQuestions(applicationId: number | null, difficulty: InterviewDifficulty) {
-  return request.post<unknown, InterviewQuestion[]>('/interview/practice-questions', { applicationId, difficulty }, { timeout: 90000 })
+export function prepareInterviewQuestions(applicationId: number | null, difficulty: InterviewDifficulty, scene?: InterviewScene) {
+  return request.post<unknown, InterviewQuestion[]>('/interview/practice-questions', { applicationId, difficulty, scene }, { timeout: 90000 })
 }
 
 export function scoreAnswer(answer: string, sessionId?: number) {
   return request.post<unknown, InterviewRecord>('/interview/score', { answer, sessionId }, { timeout: 35000 })
+}
+
+export function submitInterviewAnswer(sessionId: number, questionContent: string, answerContent: string) {
+  return request.post<unknown, InterviewRecord>('/interview/record', {
+    sessionId, questionContent, answerContent
+  }, { timeout: 35000 })
+}
+
+export interface InterviewHistorySession {
+  id: number
+  scenarioType: string
+  status: number
+  totalRounds: number
+  startTime: string
+}
+
+export function getInterviewHistory(page: number) {
+  return request.get<unknown, { total: number; records: InterviewHistorySession[] }>('/interview/history', { params: { page } })
+}
+
+export function getInterviewHistoryDetail(sessionId: number) {
+  return request.get<unknown, { answers: InterviewRecord[]; report: InterviewRecord | null }>('/interview/history/detail', {
+    params: { sessionId }
+  })
 }
 
 export function finishInterview(sessionId?: number) {

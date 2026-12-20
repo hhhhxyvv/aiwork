@@ -133,8 +133,9 @@ export interface ResumeVO {
   integrityScore: number
   /** 简历来源：1-文件上传解析 2-在线编辑 */
   sourceType?: number
-  /** 上传的简历原件在服务端的存储路径（未上传附件时为空） */
+  /** 本人的原件下载入口 */
   fileUrl?: string
+  attachmentName?: string
 }
 
 /** 简历保存/更新入参 DTO */
@@ -214,6 +215,8 @@ export interface InterviewQuestion {
  */
 export interface InterviewRecord {
   id?: number
+  questionText?: string
+  studentAnswer?: string
   /** 逻辑思维得分 */
   logicScore: number
   /** 作答完整度得分 */
@@ -256,7 +259,7 @@ export interface DashboardStats {
   /** 行业分布 */
   industryDistribution: IndustryDistributionItem[]
   /** 薪资聚合统计 */
-  salaryStats: SalaryStats
+  salaryDistribution: IndustryDistributionItem[]
 }
 
 // ============ 大数据存储中心相关 ============
@@ -282,6 +285,7 @@ export interface StorageFile {
 
 // ============ 政策问答相关 ============
 export interface PolicyCitation {
+  url: string
   name: string
   issuer: string
   clause: string

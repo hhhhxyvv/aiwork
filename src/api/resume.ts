@@ -46,47 +46,20 @@ const mockResumeStore: MockResumeRow[] = [
  * 上传简历文件并解析（后端保存原件 + 解析文本，返回 ResumeVO，内容统一在 parsedContent 中）
  * 真实后端: POST /api/resume/upload（multipart/form-data，字段名 file）
  */
-export function uploadResume(file: File) {
-  return mockOrReal<ResumeVO>(
-    () => ({
-      id: 1,
-      title: '张同学-前端开发求职简历',
-      parsedContent:
-        '【教育经历】软件工程 本科 2022-2026\n【项目经历】企业官网重构：性能提升 40%\n【技能特长】Vue3 / TypeScript / Git',
-      templateCode: 'classic',
-      integrityScore: 72,
-      sourceType: 1
-    }),
-    async () => {
-      const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
-      const formData = new FormData()
-      formData.append('sha256', Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join(''))
-      formData.append('file', file)
-      return request.post('/resume/upload', formData, { timeout: 90000 })
-    }
-  )
+export async function uploadResume(file: File) {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+  const formData = new FormData()
+  formData.append('sha256', Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join(''))
+  formData.append('file', file)
+  return request.post<unknown, ResumeVO>('/resume/upload', formData, { timeout: 90000 })
 }
 
-/**
- * 学生查询自己的简历详情（未建档时返回 null）
- * 真实后端: GET /api/resume/detail
- */
-export function getMyResume() {
-  return mockOrReal<ResumeVO | null>(
-    () => mockResumeStore[0],
-    () => request.get('/resume/detail')
-  )
+export function getMyResume(silentBusinessError = false) {
+  return request.get<unknown, ResumeVO | null>('/resume/detail', { silentBusinessError })
 }
 
-/**
- * 下载学生自己上传的简历原件（字节流）
- * 真实后端: GET /api/resume/download
- */
 export function downloadMyResume() {
-  return mockOrReal<Blob>(
-    () => new Blob(['mock resume'], { type: 'application/octet-stream' }),
-    () => request.get('/resume/download', { responseType: 'blob' })
-  )
+  return request.get<unknown, Blob>('/resume/download', { responseType: 'blob' })
 }
 
 /**
@@ -111,10 +84,7 @@ export function getResumeList(params?: ResumeQuery) {
  * 真实后端: POST /api/resume/save
  */
 export function updateResume(dto: ResumeDTO & { sourceType?: number }) {
-  return mockOrReal<boolean>(
-    () => true,
-    () => request.post('/resume/save', dto)
-  )
+  return request.post<unknown, void>('/resume/save', dto)
 }
 
 /**

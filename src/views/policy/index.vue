@@ -32,22 +32,17 @@
             </div>
 
             <!-- 政策引用溯源卡片（仅 AI 消息且有引用时显示） -->
-            <div v-if="msg.role === 'ai' && msg.citations && !msg.typing" class="citation-card">
+            <div v-if="msg.role === 'ai' && msg.citations?.length && !msg.typing" class="citation-card">
               <div class="citation-title">
                 <el-icon><Document /></el-icon>
                 <span>政策引用溯源</span>
               </div>
-              <div
-                v-for="(cite, cIdx) in msg.citations"
-                :key="cIdx"
-                class="citation-item"
-                @click="showCitationDetail(cite)"
-              >
+              <div v-for="(cite, cIdx) in msg.citations" :key="cIdx" class="citation-item">
                 <div class="cite-left">
-                  <div class="cite-name">{{ cite.name }}</div>
-                  <div class="cite-meta">{{ cite.issuer }} · {{ cite.clause }}</div>
+                  <button type="button" class="cite-name" @click="showCitationDetail(cite)">{{ cite.name }}</button>
+                  <div class="cite-meta">{{ cite.issuer }} · {{ cite.date }} {{ cite.clause }}</div>
                 </div>
-                <el-icon class="cite-arrow"><ArrowRight /></el-icon>
+                <a :href="cite.url" target="_blank" rel="noopener noreferrer" class="cite-source">官方原文</a>
               </div>
             </div>
           </div>
@@ -63,6 +58,7 @@
         <el-input
           v-model="inputText"
           class="message-input"
+          maxlength="1000"
           aria-label="政策问题"
           placeholder="输入想了解的政策问题"
           :disabled="!canAsk || sending"
@@ -78,6 +74,9 @@
       </section>
 
       <aside class="policy-tools" aria-label="政策问答工具">
+        <section v-if="hasPermission('data:policy-knowledge:view')" class="tool-panel">
+          <el-button @click="openKnowledge">维护政策知识库</el-button>
+        </section>
         <section class="tool-panel">
           <h2>常见问题</h2>
           <button v-for="tag in quickTags" :key="tag" type="button" class="topic-button" :disabled="!canAsk || sending" @click="sendQuick(tag)">
@@ -88,6 +87,43 @@
 
       </aside>
     </div>
+
+    <el-dialog v-model="knowledgeVisible" title="政策知识库维护" width="min(860px, 94vw)">
+      <el-button v-if="hasPermission('data:policy-knowledge:create')" type="primary" @click="editPolicy()">新增政策</el-button>
+      <el-table :data="entries" v-loading="entriesLoading">
+        <el-table-column prop="title" label="政策名称" min-width="220" />
+        <el-table-column prop="issuingAuthority" label="发布机关" min-width="120" />
+        <el-table-column prop="publicationDate" label="发布日期" min-width="110" />
+        <el-table-column label="操作" min-width="110">
+          <template #default="{ row }">
+            <el-button v-if="hasPermission('data:policy-knowledge:edit')" link type="primary" @click="editPolicy(row)">编辑</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-pagination layout="prev, pager, next" :total="entryTotal" :current-page="entryPage"
+                     :disabled="entriesLoading" @current-change="loadEntries" />
+    </el-dialog>
+    <el-dialog v-model="editorVisible" :title="draft.id ? '编辑政策' : '新增政策'" width="min(620px, 94vw)">
+      <el-form label-position="top" @submit.prevent="saveEntry">
+        <el-form-item label="政策名称" required><el-input v-model.trim="draft.title" maxlength="128" /></el-form-item>
+        <el-form-item label="分类" required><el-input v-model.trim="draft.category" maxlength="32" /></el-form-item>
+        <el-form-item label="发布层级" required>
+          <el-select v-model="draft.publisherLevel" allow-create filterable>
+            <el-option label="国家级" value="NATIONAL" />
+            <el-option label="省市级" value="PROVINCIAL" />
+            <el-option label="高校" value="CAMPUS" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="发布机关" required><el-input v-model.trim="draft.issuingAuthority" maxlength="255" /></el-form-item>
+        <el-form-item label="发布日期" required><el-date-picker v-model="draft.publicationDate" value-format="YYYY-MM-DD" type="date" /></el-form-item>
+        <el-form-item label="官方原文链接" required><el-input v-model.trim="draft.officialUrl" maxlength="1024" /></el-form-item>
+        <el-form-item label="条款位置"><el-input v-model.trim="draft.sourceSection" maxlength="120" /></el-form-item>
+        <el-form-item label="发文字号"><el-input v-model.trim="draft.docNumber" maxlength="64" /></el-form-item>
+        <el-form-item label="政策或条款摘要" required><el-input v-model.trim="draft.content" type="textarea" :rows="5" /></el-form-item>
+        <el-button type="primary" native-type="submit" :loading="savingEntry"
+                   :disabled="!draft.title || !draft.category || !draft.publisherLevel || !draft.issuingAuthority || !draft.publicationDate || !draft.officialUrl || !draft.content">保存</el-button>
+      </el-form>
+    </el-dialog>
 
     <!-- 政策详情 Dialog -->
     <el-dialog
@@ -104,7 +140,8 @@
           <el-descriptions-item label="发布日期">{{ currentCitation.date }}</el-descriptions-item>
         </el-descriptions>
         <div class="detail-text">
-          <h4>条款原文</h4>
+          <h4>条款摘要</h4>
+          <a :href="currentCitation.url" target="_blank" rel="noopener noreferrer">打开官方原文</a>
           <p>{{ currentCitation.content }}</p>
         </div>
       </div>
@@ -118,8 +155,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { Reading, ChatDotRound, Document, ArrowRight, Search, Promotion } from '@element-plus/icons-vue'
-import { canAskEmploymentPolicy } from '@/utils/permission'
-import { chatPolicy } from '@/api/policy'
+import { canAskEmploymentPolicy, hasPermission } from '@/utils/permission'
+import { chatPolicy, listPolicyEntries, savePolicyEntry, type PolicyEntry } from '@/api/policy'
 import type { PolicyCitation } from '@/api/types'
 
 interface Message {
@@ -138,6 +175,48 @@ const sendError = ref('')
 const bottomRef = ref<HTMLElement>()
 const dialogVisible = ref(false)
 const currentCitation = ref<PolicyCitation | null>(null)
+const knowledgeVisible = ref(false)
+const editorVisible = ref(false)
+const entriesLoading = ref(false)
+const savingEntry = ref(false)
+const entries = ref<PolicyEntry[]>([])
+const entryTotal = ref(0)
+const entryPage = ref(1)
+const draft = ref<PolicyEntry>({ title: '', category: '', content: '', publisherLevel: 'NATIONAL' })
+
+async function loadEntries(page: number) {
+  if (entriesLoading.value) return
+  entriesLoading.value = true
+  try {
+    const result = await listPolicyEntries(page)
+    entries.value = result.records
+    entryTotal.value = result.total
+    entryPage.value = page
+  } catch { /* 请求拦截器展示错误 */ }
+  finally { entriesLoading.value = false }
+}
+
+function openKnowledge() {
+  knowledgeVisible.value = true
+  void loadEntries(1)
+}
+
+function editPolicy(entry?: PolicyEntry) {
+  draft.value = entry ? { ...entry } : { title: '', category: '', content: '', publisherLevel: 'NATIONAL' }
+  editorVisible.value = true
+}
+
+async function saveEntry() {
+  if (savingEntry.value) return
+  savingEntry.value = true
+  try {
+    if (await savePolicyEntry(draft.value)) {
+      editorVisible.value = false
+      await loadEntries(entryPage.value)
+    }
+  } catch { /* 请求拦截器展示错误 */ }
+  finally { savingEntry.value = false }
+}
 
 function showCitationDetail(cite: PolicyCitation) {
   currentCitation.value = cite
@@ -160,7 +239,8 @@ async function sendQuestion(question: string) {
   scrollToBottom()
 
   try {
-    const reply = await chatPolicy(text)
+    const history = messages.value.slice(0, start).slice(-8).map(({ role, content }) => ({ role, content }))
+    const reply = await chatPolicy(text, history)
     if (!reply?.content?.trim()) throw new Error('Empty policy reply')
     messages.value.splice(start + 1, 1, { role: 'ai', content: reply.content, citations: reply.citations })
   } catch {
@@ -342,11 +422,11 @@ function sendQuick(question: string) {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: 10px 12px;
   background: #ffffff;
   border: 1px solid #e5e7eb;
   border-radius: 8px;
-  cursor: pointer;
   transition: all 0.2s;
   margin-bottom: 8px;
 }
@@ -360,7 +440,8 @@ function sendQuick(question: string) {
   background: #eff6ff;
 }
 
-.cite-name {
+.cite-source { flex-shrink: 0; font-size: 13px; color: #2b5c92; }
+.cite-name { border: 0; padding: 0; background: transparent; cursor: pointer; text-align: left;
   font-size: 13px;
   font-weight: 600;
   color: #1f2937;
@@ -370,15 +451,6 @@ function sendQuick(question: string) {
 .cite-meta {
   font-size: 12px;
   color: #9ca3af;
-}
-
-.cite-arrow {
-  color: #9ca3af;
-  font-size: 14px;
-}
-
-.citation-item:hover .cite-arrow {
-  color: #2563eb;
 }
 
 /* 输入区 */

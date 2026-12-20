@@ -157,6 +157,15 @@
               </div>
               <el-button class="prep-full" :loading="checking" :disabled="starting" @click="checkDevices(devices)">检测设备</el-button>
               <div class="prep-options">
+                <label for="practice-scene">面试场景</label>
+                <select id="practice-scene" v-model="practiceScene" class="prep-job" :disabled="starting">
+                  <option value="tech">技术岗</option>
+                  <option value="management">管理岗</option>
+                  <option value="general">综合素质</option>
+                  <option value="resume">按简历与投递岗位练习</option>
+                </select>
+              </div>
+              <div v-if="practiceScene === 'resume'" class="prep-options">
                 <label for="practice-job">本次练习岗位</label>
                 <select id="practice-job" v-model="selectedApplication" class="prep-job" :disabled="starting || jobsLoading">
                   <option :value="null">通用简历练习</option>
@@ -185,8 +194,9 @@
                 </div>
               </div>
               <el-button class="prep-full" type="primary" :loading="starting"
-                         :disabled="!resumeReady || jobsLoading || checking || devices.some(device => device.status !== '正常')"
+                         :disabled="(practiceScene === 'resume' && (!resumeReady || jobsLoading)) || checking || devices.some(device => device.status !== '正常')"
                          @click="startInterview">{{ starting ? (speechPreparation || '正在生成面试题…') : '开始模拟面试' }}</el-button>
+              <el-button class="prep-full" :disabled="starting" @click="openHistory">历史练习</el-button>
             </el-card>
             <div class="prep-tips">
               <div><strong>环境安静</strong><p>减少背景噪音和干扰。</p></div>
@@ -223,23 +233,77 @@
             </div>
           </div>
 
-          <footer class="room-footer">
+          <footer class="room-footer" :class="{ 'room-footer--answer': mode === 'simulation' }">
             <div class="subtitle-box">
               <div class="sub-label">{{ speechLoading ? '正在生成语音…' : '面试官提问' }}</div>
               <div class="sub-text">{{ currentQuestion }}</div>
             </div>
+            <div v-if="mode === 'simulation'" class="answer-panel">
+              <el-input v-if="!currentScore" v-model="answerText" type="textarea" :rows="3"
+                        maxlength="2000" show-word-limit aria-label="本题回答" placeholder="填写本题回答"
+                        :disabled="scoring" />
+              <div v-else class="feedback-box" aria-live="polite">
+                <strong>{{ scoreSummary(currentScore) }}</strong>
+                <div class="feedback-text">{{ currentScore.realtimeFeedback }}</div>
+              </div>
+            </div>
             <div class="ctrl-btns">
               <el-button v-if="mode === 'simulation'" :disabled="speechLoading || isSpeaking" @click="speakQuestion(currentQuestion, currentQuestionIndex, true)">重播提问</el-button>
-              <el-button plain type="danger" @click="stopInterview">结束并退出面试</el-button>
-              <el-button v-permission="'interview:practice:use'" type="primary" @click="nextQuestion">
-                {{ currentQuestionIndex < questionList.length - 1 ? '答完了，下一题' : '完成面试，查看报告' }}
+              <el-button plain type="danger" :disabled="scoring" @click="mode === 'simulation' && answeredCount ? finishReport() : stopInterview()">结束并退出面试</el-button>
+              <el-button v-if="mode === 'simulation' && !currentScore" type="primary"
+                         :loading="scoring" :disabled="!answerText.trim()" @click="submitAnswer">提交本题</el-button>
+              <el-button v-if="mode !== 'simulation' || currentScore" v-permission="'interview:practice:use'" type="primary" @click="nextQuestion">
+                {{ currentQuestionIndex < questionList.length - 1 ? '下一题' : '完成面试，查看报告' }}
               </el-button>
             </div>
           </footer>
         </section>
       </Teleport>
 
-      <!-- AI 五维评分报告看板（新契约：roundScore / logicScore / completenessScore / expressionScore / realtimeFeedback） -->
+      <el-dialog v-model="historyVisible" title="历史面试练习" width="min(760px, 94vw)" @closed="closeHistory">
+        <div v-loading="historyLoading">
+          <el-alert v-if="historyError" type="error" :title="historyError" :closable="false" />
+          <template v-if="historyDetail">
+            <el-button link type="primary" @click="historyDetail = null">返回场次</el-button>
+            <div v-if="historyDetail.report" class="feedback-box">
+              <h3>训练报告</h3>
+              <strong>{{ scoreSummary(historyDetail.report) }}</strong>
+              <p class="feedback-text">{{ historyDetail.report.realtimeFeedback }}</p>
+            </div>
+            <p v-else>本场尚未生成报告。</p>
+            <el-empty v-if="!historyDetail.answers.length" description="本场暂无已评分的作答" />
+            <article v-for="(answer, index) in historyDetail.answers" :key="answer.id" class="feedback-box">
+              <h3>第 {{ index + 1 }} 题 · {{ answer.questionText }}</h3>
+              <p class="feedback-text">{{ answer.studentAnswer }}</p>
+              <strong>{{ scoreSummary(answer) }}</strong>
+              <p class="feedback-text">{{ answer.realtimeFeedback }}</p>
+            </article>
+          </template>
+          <template v-else>
+            <el-table :data="historySessions" empty-text="暂无历史练习">
+              <el-table-column label="面试场景">
+                <template #default="{ row }">{{ sceneLabels[row.scenarioType] ?? row.scenarioType }}</template>
+              </el-table-column>
+              <el-table-column label="开始时间" min-width="160">
+                <template #default="{ row }">{{ row.startTime?.replace('T', ' ') }}</template>
+              </el-table-column>
+              <el-table-column label="状态">
+                <template #default="{ row }">{{ row.status === 2 ? '已生成报告' : row.status === 3 ? '已退出' : '未完成' }}</template>
+              </el-table-column>
+              <el-table-column label="操作">
+                <template #default="{ row }">
+                  <el-button link type="primary" :disabled="historyLoading" @click="loadHistoryDetail(row.id)">查看详情</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-pagination v-if="historyTotal > 10" layout="prev, pager, next" :total="historyTotal"
+                           :page-size="10" :current-page="historyPage" :disabled="historyLoading"
+                           @current-change="loadHistory" />
+          </template>
+        </div>
+      </el-dialog>
+
+      <!-- AI 面试评分报告（新契约：roundScore / logicScore / completenessScore / expressionScore / realtimeFeedback） -->
       <el-dialog v-model="reportVisible" title="AI 模拟面试评估报告" width="620px" :close-on-click-modal="false">
         <el-alert v-if="reportError" :title="reportError" type="error" :closable="false" show-icon />
         <p v-else-if="reportLoading">正在读取已保存的面试评分…</p>
@@ -282,7 +346,7 @@ import { displayJobTitle, workspaceRole } from '@/utils/workspacePresentation'
 
 import { computed, ref, onBeforeUnmount, onMounted, nextTick, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { finishInterview, getInterviewSpeech, type InterviewVoice, listInterviewPracticeJobs, prepareInterviewQuestions, type InterviewPracticeJob, type InterviewDifficulty } from '@/api/interview'
+import { finishInterview, getInterviewHistory, getInterviewHistoryDetail, submitInterviewAnswer, type InterviewHistorySession, type InterviewScene, getInterviewSpeech, type InterviewVoice, listInterviewPracticeJobs, prepareInterviewQuestions, type InterviewPracticeJob, type InterviewDifficulty } from '@/api/interview'
 import { useRoute } from 'vue-router'
 import { getMyResume } from '@/api/resume'
 import type { InterviewRecord, ResumeVO } from '@/api/types'
@@ -550,6 +614,80 @@ const devices = ref<DeviceCheck[]>([
 ])
 const checking = ref(false)
 const starting = ref(false)
+const practiceScene = ref<InterviewScene | 'resume'>('general')
+const answerText = ref('')
+const currentScore = ref<InterviewRecord | null>(null)
+const scoring = ref(false)
+const answeredCount = ref(0)
+
+function scoreSummary(result: InterviewRecord) {
+  return `综合 ${result.roundScore ?? '—'} · 逻辑性 ${result.logicScore ?? '—'} · 完整性 ${result.completenessScore ?? '—'} · 表达力 ${result.expressionScore ?? '—'}`
+}
+
+async function submitAnswer() {
+  if (reportSessionId == null || !answerText.value.trim() || scoring.value || currentScore.value) return
+  scoring.value = true
+  try {
+    currentScore.value = await submitInterviewAnswer(reportSessionId, currentQuestion.value, answerText.value.trim())
+    answeredCount.value++
+  } catch {
+    // 请求拦截器展示错误，保留本题回答以便重试。
+  } finally {
+    scoring.value = false
+  }
+}
+
+const sceneLabels: Record<string, string> = { TECH: '技术岗', MANAGEMENT: '管理岗', GENERAL: '综合素质' }
+const historyVisible = ref(false)
+const historyLoading = ref(false)
+const historyError = ref('')
+const historySessions = ref<InterviewHistorySession[]>([])
+const historyPage = ref(1)
+const historyTotal = ref(0)
+const historyDetail = ref<Awaited<ReturnType<typeof getInterviewHistoryDetail>> | null>(null)
+let historyRequest = 0
+
+function openHistory() {
+  historyVisible.value = true
+  void loadHistory(1)
+}
+
+function closeHistory() {
+  historyRequest++
+  historyDetail.value = null
+  historyLoading.value = false
+}
+
+async function readHistory(load: (isCurrent: () => boolean) => Promise<void>) {
+  const version = ++historyRequest
+  const isCurrent = () => version === historyRequest && historyVisible.value
+  historyLoading.value = true
+  historyError.value = ''
+  try {
+    await load(isCurrent)
+  } catch {
+    if (isCurrent()) historyError.value = '历史练习读取失败，请重试。'
+  } finally {
+    if (isCurrent()) historyLoading.value = false
+  }
+}
+
+function loadHistory(page: number) {
+  return readHistory(async isCurrent => {
+    const result = await getInterviewHistory(page)
+    if (!isCurrent()) return
+    historyPage.value = page
+    historyTotal.value = result.total
+    historySessions.value = result.records
+  })
+}
+
+function loadHistoryDetail(id: number) {
+  return readHistory(async isCurrent => {
+    const result = await getInterviewHistoryDetail(id)
+    if (isCurrent()) historyDetail.value = result
+  })
+}
 const cameraPreview = ref<MediaStream | null>(null)
 const previewVideoRef = ref<HTMLVideoElement | null>(null)
 let disposed = false
@@ -595,11 +733,12 @@ watch(() => hasPermission('interview:practice:use'), allowed => { if (!allowed) 
 const startInterview = async () => {
   if (!hasPermission('interview:practice:use')) return
   if (mode === 'simulation') {
-    if (starting.value || jobsLoading.value || checking.value || !resumeReady.value || devices.value.some(device => device.status !== '正常')) return
+    if (starting.value || checking.value || (practiceScene.value === 'resume' && (jobsLoading.value || !resumeReady.value)) || devices.value.some(device => device.status !== '正常')) return
     starting.value = true
     cancelSpeech()
     try {
-      const questions = await prepareInterviewQuestions(selectedApplication.value, difficultyCodes[difficulty.value])
+      const questions = await prepareInterviewQuestions(selectedApplication.value, difficultyCodes[difficulty.value],
+        practiceScene.value === 'resume' ? undefined : practiceScene.value)
       if (disposed || !hasPermission('interview:practice:use')) {
         starting.value = false
         return
@@ -656,6 +795,9 @@ const startInterview = async () => {
     ElMessage.success('摄像头与麦克风接通成功，面试正式开始！')
 
     // 3. 开始第一题与倒计时
+    answerText.value = ''
+    currentScore.value = null
+    answeredCount.value = 0
     currentQuestionIndex.value = 0
     currentQuestion.value = questionList.value[0]
     countdown.value = 60
@@ -663,10 +805,10 @@ const startInterview = async () => {
 
     clearInterval(timer)
     timer = setInterval(() => {
-      if (mode === 'simulation' && isSpeaking.value) return
+      if (mode === 'simulation' && (isSpeaking.value || scoring.value || currentScore.value)) return
       if (countdown.value > 0) {
         countdown.value--
-      } else {
+      } else if (mode !== 'simulation') {
         nextQuestion()
       }
     }, 1000)
@@ -694,19 +836,22 @@ const startInterview = async () => {
 
 // 下一题
 const nextQuestion = () => {
+  if (mode === 'simulation' && !currentScore.value) return
   if (currentQuestionIndex.value < questionList.value.length - 1) {
+    answerText.value = ''
+    currentScore.value = null
     currentQuestionIndex.value++
     currentQuestion.value = questionList.value[currentQuestionIndex.value]
     countdown.value = 60
     speakQuestion(currentQuestion.value, currentQuestionIndex.value)
     ElMessage.info(`进入第 ${currentQuestionIndex.value + 1} 题`)
   } else {
-    // 面试完毕，提交并展示五维评分报告
+    // 面试完毕，提交并展示本场评分报告
     finishReport()
   }
 }
 
-// ================= AI 五维评分报告（新契约） =================
+// ================= AI 面试评分报告 =================
 const reportVisible = ref(false)
 const report = ref<InterviewRecord | null>(null)
 const reportLoading = ref(false)
@@ -832,6 +977,7 @@ onBeforeUnmount(() => {
   border-top: 1px solid #ffffff1c;
   padding: 14px clamp(14px, 3vw, 38px);
 }
+.room-footer--answer { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .subtitle-box { min-width: 0; }
 .sub-label { color: #88d3ce; font-size: 14px; margin-bottom: 4px; }
 .sub-text { font-size: clamp(16px, 1.55vw, 22px); line-height: 1.45; overflow-wrap: anywhere; }
@@ -841,7 +987,7 @@ onBeforeUnmount(() => {
   .room-footer { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* AI 五维评分报告看板 */
+/* AI 面试评分报告 */
 .report-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .score-card { padding: 18px 8px; text-align: center; background: #f5f7fa; border-radius: 10px; }
 .score-card.main { background: linear-gradient(135deg, #548bc7 0%, #3976bd 100%); color: #fff; }
@@ -850,7 +996,8 @@ onBeforeUnmount(() => {
 .score-card.main .score-label { color: rgba(255, 255, 255, 0.85); }
 .feedback-box { margin-top: 16px; padding: 14px 16px; background: #f5f7fa; border-radius: 10px; }
 .feedback-title { font-size: 14px; font-weight: 600; color: #303133; margin-bottom: 8px; }
-.feedback-text { font-size: 13px; line-height: 1.8; color: #606266; }
+.answer-panel .feedback-box { margin: 0; color: #303133; }
+.feedback-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.8; color: #606266; }
 
 .prep-steps { display: flex; justify-content: flex-end; gap: 24px; list-style: none; padding: 0; margin: 0 0 16px; color: var(--body-color); font-size: 14px; }
 .prep-steps [aria-current] { color: var(--brand-blue); font-weight: 700; }

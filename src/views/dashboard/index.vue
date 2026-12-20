@@ -248,7 +248,7 @@
         <template #header>
           <div class="card-header">
             <span>就业数据统计</span>
-            <el-tag :type="statsReady ? 'success' : 'info'">{{ statsReady ? '接口数据' : '数据未加载' }}</el-tag>
+            <el-tag :type="statsReady ? 'success' : 'info'">{{ statsRefreshFailed ? '刷新失败，等待重试' : statsLastUpdated ? '更新于 ' + statsLastUpdated : '正在加载' }}</el-tag>
           </div>
         </template>
 
@@ -272,30 +272,25 @@
           <el-col :xs="24" :md="9">
             <div class="stat-block">
               <div class="stat-title">行业分布</div>
-              <div class="industry-tags">
-                <el-tag v-for="item in stats.industryDistribution" :key="item.name" size="small" class="industry-tag">
-                  {{ item.name }} · {{ item.value }} 人
-                </el-tag>
+              <p class="stat-line">有录用意向时按录用记录统计，其余按投递记录统计。</p>
+              <el-empty v-if="!stats.industryDistribution.length" description="暂无行业样本" :image-size="42" />
+              <div v-for="item in stats.industryDistribution" :key="item.name" class="metric-bar">
+                <span>{{ item.name }} · {{ item.value }} 条</span>
+                <el-progress :percentage="barPercent(item.value, stats.industryDistribution)" :show-text="false" />
               </div>
             </div>
           </el-col>
           <el-col :xs="24" :md="8">
             <div class="stat-block">
-              <div class="stat-title">薪资聚合（元/月）</div>
-              <div class="salary-stats">
-                <div class="salary-item">
-                  <span class="num">{{ stats.salaryStats.avgSalary }}</span>
-                  <span class="lbl">平均薪资</span>
+              <div class="stat-title">岗位薪资分布</div>
+              <p class="stat-line">按岗位月薪区间的中点统计。</p>
+              <el-empty v-if="!stats.salaryDistribution.some(item => item.value > 0)" description="暂无薪资样本" :image-size="42" />
+              <template v-else>
+                <div v-for="item in stats.salaryDistribution" :key="item.name" class="metric-bar">
+                  <span>{{ item.name }} · {{ item.value }} 个岗位</span>
+                  <el-progress :percentage="barPercent(item.value, stats.salaryDistribution)" :show-text="false" color="#428375" />
                 </div>
-                <div class="salary-item">
-                  <span class="num">{{ stats.salaryStats.maxSalary }}</span>
-                  <span class="lbl">最高薪资</span>
-                </div>
-                <div class="salary-item">
-                  <span class="num">{{ stats.salaryStats.minSalary }}</span>
-                  <span class="lbl">最低薪资</span>
-                </div>
-              </div>
+              </template>
             </div>
           </el-col>
         </el-row>
@@ -422,12 +417,19 @@ function openCandidate(applicationId: number, action: 'invite' | 'resume') {
 // ================= 就业数据大屏统计（GET /api/stat/dashboard） =================
 // 统计未加载时显示零值与明确状态，不以演示数字冒充接口结果。
 const statsReady = ref(false)
+const statsLastUpdated = ref('')
+const statsRefreshFailed = ref(false)
+
+function barPercent(value: number, distribution: { value: number }[]) {
+  const total = distribution.reduce((sum, item) => sum + item.value, 0)
+  return total > 0 ? Math.round(value * 100 / total) : 0
+}
 const stats = ref<DashboardStats>({
   employmentRate: 0,
   totalGraduates: 0,
   employedCount: 0,
   industryDistribution: [],
-  salaryStats: { avgSalary: 0, maxSalary: 0, minSalary: 0 }
+  salaryDistribution: []
 })
 const rateLabel = computed(() => statsReady.value && stats.value.totalGraduates > 0
   ? `${stats.value.employmentRate}%` : '—')
@@ -502,6 +504,8 @@ watch([currentRole, () => userSession.revision], ([role], _, onCleanup) => {
   onCleanup(() => controller.abort())
   const { signal } = controller
   statsReady.value = false
+  statsLastUpdated.value = ''
+  statsRefreshFailed.value = false
   counselorOverview.value = null
   dashboardSignal = signal
   companyJobs.value = null
@@ -515,11 +519,25 @@ watch([currentRole, () => userSession.revision], ([role], _, onCleanup) => {
     }).catch(() => {})
   }
   if (role === 'admin' && hasPermission('stat:dashboard:view')) {
-    void getDashboardStats(signal).then(result => {
-      if (signal.aborted) return
-      stats.value = result
-      statsReady.value = true
-    }).catch(() => {})
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined
+    signal.addEventListener('abort', () => clearTimeout(refreshTimer), { once: true })
+    const refresh = async () => {
+      try {
+        if (document.visibilityState !== 'hidden' || !statsReady.value) {
+          const result = await getDashboardStats(signal)
+          if (signal.aborted) return
+          stats.value = result
+          statsReady.value = true
+          statsRefreshFailed.value = false
+          statsLastUpdated.value = new Date().toLocaleTimeString('zh-CN')
+        }
+      } catch {
+        if (!signal.aborted) statsRefreshFailed.value = true
+      } finally {
+        if (!signal.aborted) refreshTimer = setTimeout(refresh, 30_000)
+      }
+    }
+    void refresh()
   }
   if (role === 'counselor' && hasPermission('stat:dashboard:view')) {
     void loadCounselor(signal).catch(() => {})
@@ -668,33 +686,7 @@ watch([currentRole, () => userSession.revision], ([role], _, onCleanup) => {
 .stat-line b {
   color: #2c3e50;
 }
-.industry-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.industry-tag {
-  border-radius: 6px;
-}
-.salary-stats {
-  display: flex;
-  justify-content: space-between;
-}
-.salary-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-.salary-item .num {
-  font-size: 22px;
-  font-weight: 700;
-  color: #2c3e50;
-}
-.salary-item .lbl {
-  font-size: 12px;
-  color: #909399;
-}
+.metric-bar { display: grid; gap: 4px; margin-block: 8px; font-size: 13px; }
 .counselor-presentation > [data-section="counselor-overview"] { order: -1; }
 .counselor-presentation > .workspace-hero { order: -2; }
 

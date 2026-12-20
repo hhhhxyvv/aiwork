@@ -103,18 +103,22 @@
         <template #header>
           <div class="header-box">
             <span class="title">我的求职简历</span>
-            <el-button v-permission="'student:resume:diagnose'" class="resume-ai" :loading="diagnosing" @click="handleDiagnose">AI 诊断与建议</el-button>
+            <el-button v-permission="'student:resume:diagnose'" class="resume-ai" :loading="diagnosing" :disabled="resumeBusy || resumeReadFailed" @click="handleDiagnose">AI 诊断与建议</el-button>
           </div>
         </template>
 
         <div class="resume-workbench">
-          <div class="resume-editor">
+          <div class="resume-editor" v-loading="loadingResume">
+        <el-alert v-if="resumeReadFailed" title="简历读取失败" type="error" :closable="false">
+          <el-button link type="primary" @click="loadMyResume">重试读取</el-button>
+        </el-alert>
         <!-- 简历附件上传：从本地电脑选择 Word/PDF 文件，后端保存原件并自动解析内容 -->
         <div class="upload-section">
           <el-upload v-if="hasPermission('student:resume:upload')"
             drag
             accept=".doc,.docx,.pdf"
             :show-file-list="false"
+            :disabled="resumeBusy || resumeReadFailed"
             :http-request="handleUploadFile"
           >
             <el-icon class="upload-icon"><UploadFilled /></el-icon>
@@ -125,19 +129,19 @@
           </el-upload>
 
           <!-- 已上传原件信息条 -->
-          <div v-if="uploadedFile || hasPermission('student:resume:download')" class="uploaded-file-bar">
+          <div v-if="attachmentName" class="uploaded-file-bar">
             <el-icon><Document /></el-icon>
-            <span class="file-name">{{ uploadedFile?.name || '服务器保存的简历原件' }}</span>
-            <el-tag v-if="uploadedFile" size="small" type="success" effect="plain">原件已保存</el-tag>
+            <span class="file-name">{{ attachmentName }}</span>
+            <el-tag size="small" type="success" effect="plain">原件已保存</el-tag>
             <el-button v-permission="'student:resume:download'" link type="primary" size="small" :loading="downloading" @click="handleDownloadFile">
               下载原件
             </el-button>
           </div>
         </div>
 
-        <el-form v-if="hasAnyPermission(['student:profile:view','student:resume:edit'])" :disabled="!hasPermission('student:resume:edit')" label-position="top">
+        <el-form v-if="hasAnyPermission(['student:profile:view','student:resume:edit'])" :disabled="resumeBusy || resumeReadFailed || !hasPermission('student:resume:edit')" label-position="top">
           <el-form-item label="简历标题">
-            <el-input v-model="resumeForm.title" placeholder="如：张同学-前端开发求职简历" />
+            <el-input v-model="resumeForm.title" maxlength="100" placeholder="如：张同学-前端开发求职简历" />
           </el-form-item>
           <el-form-item label="简历模板">
             <el-radio-group v-model="resumeForm.templateCode">
@@ -151,12 +155,12 @@
           </el-form-item>
         </el-form>
 
-        <el-form v-if="hasPermission('student:resume:diagnose')" label-position="top">
+        <el-form v-if="hasPermission('student:resume:diagnose')" :disabled="resumeBusy" label-position="top">
           <el-form-item label="目标岗位"><el-input v-model="targetJob" maxlength="64" /></el-form-item>
           <el-form-item label="岗位要求"><el-input v-model="requirements" type="textarea" maxlength="6000" placeholder="粘贴招聘说明中的任职要求" /></el-form-item>
         </el-form>
         <div class="student-actions resume-actions">
-          <el-button v-permission="'student:resume:edit'" type="primary" :loading="saving" @click="handleSaveResume">保存简历</el-button>
+          <el-button v-permission="'student:resume:edit'" type="primary" :loading="saving" :disabled="resumeBusy || resumeReadFailed" @click="handleSaveResume">保存简历</el-button>
         </div>
           </div>
           <aside class="resume-preview" aria-label="简历预览与评分">
@@ -220,7 +224,7 @@ import { ElMessage } from 'element-plus'
 import { UploadFilled, Document } from '@element-plus/icons-vue'
 import type { UploadRequestOptions } from 'element-plus'
 import { updateResume, diagnoseResume, uploadResume, getMyResume, downloadMyResume } from '@/api/resume'
-import type { ResumeDTO, DiagnosisResult } from '@/api/types'
+import type { ResumeDTO, ResumeVO, DiagnosisResult } from '@/api/types'
 import request from '@/utils/request'
 
 const filterKeyword = ref('')
@@ -296,8 +300,9 @@ function fillSections(raw: string) {
   Object.assign(sections, { education: '', projects: '', skills: '', other: '' })
   try {
     const data = JSON.parse(raw)
-    if (data && Object.keys(sectionLabels).every(k => typeof data[k] === 'string')) {
-      for (const key of Object.keys(sections) as (keyof typeof sections)[]) sections[key] = data[key]
+    if (data && typeof data === 'object' && !Array.isArray(data) &&
+        Object.keys(data).every(key => Object.prototype.hasOwnProperty.call(sectionLabels, key) && typeof data[key] === 'string')) {
+      for (const key of Object.keys(sections) as (keyof typeof sections)[]) sections[key] = data[key] ?? ''
       return
     }
   } catch { /* 历史简历也支持纯文本 */ }
@@ -308,23 +313,34 @@ const integrityScore = ref(0)
 // ================= 简历附件上传（本地 Word/PDF 文件 → 后端保存原件 + 解析文本） =================
 const uploading = ref(false)
 const downloading = ref(false)
-/** 已上传的原件信息（用于展示与下载） */
-const uploadedFile = ref<{ name: string } | null>(null)
+const attachmentName = ref('')
+const loadingResume = ref(workspaceRole.value === 'student' && hasPermission('student:profile:view'))
+const resumeReadFailed = ref(false)
+const saving = ref(false)
+const diagnosing = ref(false)
+const resumeBusy = computed(() => loadingResume.value || uploading.value || saving.value || diagnosing.value)
+
+function applyResume(detail: ResumeVO) {
+  resumeForm.title = detail.title || resumeForm.title
+  fillSections(detail.parsedContent || '')
+  resumeForm.parsedContent = serialized()
+  if (detail.templateCode) resumeForm.templateCode = detail.templateCode
+  integrityScore.value = detail.integrityScore ?? 0
+  attachmentName.value = detail.attachmentName || ''
+}
 
 const handleUploadFile = async (options: UploadRequestOptions) => {
-  if (!hasPermission('student:resume:upload')) return
-  const file = options.file as File
+  if (!hasPermission('student:resume:upload') || resumeBusy.value || resumeReadFailed.value) return
+  const file = options.file
+  if (!/\.(pdf|docx?)$/i.test(file.name) || file.size > 20 * 1024 * 1024 || file.size === 0) {
+    ElMessage.warning('请选择 20 MB 以内的 PDF 或 Word 简历')
+    return
+  }
   uploading.value = true
   try {
     const vo = await uploadResume(file)
-    // 解析结果回填编辑框，可继续手工微调后保存
-    resumeForm.title = vo.title
-    fillSections(vo.parsedContent)
-    resumeForm.parsedContent = serialized()
+    applyResume(vo)
     report.value = null
-    if (vo.templateCode) resumeForm.templateCode = vo.templateCode
-    if (vo.integrityScore != null) integrityScore.value = vo.integrityScore
-    uploadedFile.value = { name: file.name }
     ElMessage.success('简历文件上传成功，内容已自动解析到下方编辑框')
   } catch {
     // 请求拦截器已统一弹错
@@ -334,14 +350,14 @@ const handleUploadFile = async (options: UploadRequestOptions) => {
 }
 
 const handleDownloadFile = async () => {
-  if (!hasPermission('student:resume:download')) return
+  if (!hasPermission('student:resume:download') || !attachmentName.value || downloading.value) return
   downloading.value = true
   try {
     const blob = (await downloadMyResume()) as Blob
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = uploadedFile.value?.name || '我的简历'
+    a.download = attachmentName.value
     a.click()
     URL.revokeObjectURL(url)
   } catch {
@@ -351,37 +367,35 @@ const handleDownloadFile = async () => {
   }
 }
 
-// 进入页面时加载已保存的简历（仅学生角色，/resume/detail 需要 RESUME_SELF_VIEW 权限）
-onMounted(async () => {
+async function loadMyResume() {
   if (workspaceRole.value !== 'student' || !hasPermission('student:profile:view')) return
+  loadingResume.value = true
+  resumeReadFailed.value = false
   try {
     const detail = await getMyResume()
-    if (detail) {
-      resumeForm.title = detail.title || resumeForm.title
-      fillSections(detail.parsedContent || '')
-      resumeForm.parsedContent = serialized()
-      if (detail.templateCode) resumeForm.templateCode = detail.templateCode
-      if (detail.integrityScore != null) integrityScore.value = detail.integrityScore
-      if (detail.parsedContent?.startsWith('【简历原件】')) {
-        uploadedFile.value = { name: detail.parsedContent.split('\n')[0].replace('【简历原件】', '').trim() }
-      }
-    }
+    if (detail) applyResume(detail)
   } catch {
-    // 未建档或请求失败时保持默认值
+    resumeReadFailed.value = true
+  } finally {
+    loadingResume.value = false
   }
-})
+}
+onMounted(loadMyResume)
 
-const saving = ref(false)
 const handleSaveResume = async () => {
-  if (!hasPermission('student:resume:edit')) return
-  if (!resumeForm.title) return ElMessage.warning('请填写简历标题')
+  if (!hasPermission('student:resume:edit') || resumeBusy.value || resumeReadFailed.value) return
+  if (!resumeForm.title.trim()) return ElMessage.warning('请填写简历标题')
   saving.value = true
   try {
     const parsedContent = serialized()
-    await updateResume({ ...resumeForm, parsedContent })
+    await updateResume({ ...resumeForm, title: resumeForm.title.trim(), parsedContent })
     resumeForm.parsedContent = parsedContent
     report.value = null
     ElMessage.success('简历保存成功')
+    if (hasPermission('student:profile:view')) {
+      const detail = await getMyResume(true).catch(() => null)
+      if (detail) applyResume(detail)
+    }
   } catch {
     // 请求拦截器已统一弹错，这里不再重复提示
   } finally {
@@ -389,11 +403,11 @@ const handleSaveResume = async () => {
   }
 }
 
-const diagnosing = ref(false)
 const reportVisible = ref(false)
 const report = ref<DiagnosisResult | null>(null)
 const handleDiagnose = async () => {
-  if (!hasPermission('student:resume:diagnose')) return
+  if (!hasPermission('student:resume:diagnose') || resumeBusy.value || resumeReadFailed.value) return
+  if (!serialized()) return ElMessage.warning('请先填写并保存简历内容')
   if (!targetJob.value.trim() || !requirements.value.trim()) return ElMessage.warning('请填写目标岗位和岗位要求')
   if (serialized() !== resumeForm.parsedContent) return ElMessage.warning('请先保存当前简历修改')
   diagnosing.value = true
