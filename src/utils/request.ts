@@ -1,11 +1,14 @@
 // src/utils/request.ts
 import axios, { type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
-import { clearSession, invalidatePermissions, refreshSession } from '@/store/user'
+import { clearSession, refreshSession } from '@/store/user'
 
+let forbiddenRefresh: Promise<void> | undefined
 function refreshAfterForbidden() {
-  invalidatePermissions()
-  void refreshSession(true).finally(() => window.dispatchEvent(new Event('session-refreshed')))
+  if (forbiddenRefresh) return
+  forbiddenRefresh = refreshSession(true).then(() => {
+    window.dispatchEvent(new Event('session-refreshed'))
+  }).finally(() => { forbiddenRefresh = undefined })
 }
 
 declare module 'axios' {

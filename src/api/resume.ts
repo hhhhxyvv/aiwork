@@ -62,7 +62,7 @@ export function uploadResume(file: File) {
       const formData = new FormData()
       formData.append('sha256', Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join(''))
       formData.append('file', file)
-      return request.post('/resume/upload', formData)
+      return request.post('/resume/upload', formData, { timeout: 90000 })
     }
   )
 }
@@ -119,20 +119,10 @@ export function updateResume(dto: ResumeDTO & { sourceType?: number }) {
 
 /**
  * AI 简历诊断（新契约响应：reportId / targetJobName / overallScore / strengths / shortcomings / suggestions）
- * 真实后端: POST /api/resume/diagnose
+ * 真实后端: POST /api/resume/ai-evaluate
  */
-export function diagnoseResume(targetJobName: string) {
-  return mockOrReal<DiagnosisResult>(
-    () => ({
-      reportId: Date.now(),
-      targetJobName,
-      overallScore: 82,
-      strengths:
-        'Vue3 + TypeScript 技术栈匹配度高，掌握组合式 API\n具备完整的企业级项目经验，能独立负责模块开发\n工程化能力较好，熟悉 Vite 构建与 Git 协作流程',
-      shortcomings: '算法与数据结构基础相对薄弱，笔试可能受限\n缺少性能优化的量化案例，简历中未体现\n没有开源项目或技术博客，技术影响力不足',
-      suggestions:
-        '补充 2-3 个算法题成果，标注 LeetCode 刷题数量\n在项目描述中加入性能量化指标（如首屏加载从 3s 优化至 1.2s）\n整理 1-2 篇技术博客或开源项目，放在简历末尾提升竞争力'
-    }),
-    () => request.post('/resume/ai-evaluate', null, { params: { targetJobName } })
-  )
+export function diagnoseResume(targetJobName: string, requirements: string) {
+  return request.post<unknown, DiagnosisResult>('/resume/ai-evaluate', requirements, {
+    params: { targetJobName }, headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, timeout: 75000
+  })
 }

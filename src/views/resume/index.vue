@@ -55,7 +55,7 @@
 
     <!-- ================= 2. 辅导员视角：班级建档率与督查（班级维度按字符串 className 筛选） ================= -->
     <el-empty v-if="workspaceRole === 'counselor' && !hasPermission('student:list:view')" description="当前账号缺少学生列表查看权限，请联系权限管理员。" />
-    <div v-if="hasPermission('student:list:view')" class="counselor-resume-view">
+    <div v-if="workspaceRole !== 'student' && hasPermission('student:list:view')" class="counselor-resume-view">
       <el-card shadow="hover">
         <template #header>
           <div class="header-box">
@@ -98,6 +98,7 @@
 
     <!-- ================= 3. 学生视角：在线智能写简历（内容统一整合进 parsedContent） ================= -->
     <div v-if="workspaceRole === 'student' && hasAnyPermission(['student:profile:view','student:resume:edit','student:resume:upload','student:resume:download','student:resume:diagnose'])" class="student-resume-view">
+      <PersonalArchive v-if="hasPermission('student:profile:view')" />
       <el-card shadow="hover">
         <template #header>
           <div class="header-box">
@@ -145,16 +146,15 @@
               <el-radio-button value="tech">科技款</el-radio-button>
             </el-radio-group>
           </el-form-item>
-          <el-form-item label="简历内容">
-            <el-input
-              v-model="resumeForm.parsedContent"
-              type="textarea"
-              :rows="12"
-              placeholder="统一在此维护解析后的简历内容：教育经历、项目经历、自我评价、技能证书等（支持多行文本）"
-            />
+          <el-form-item v-for="(label, key) in sectionLabels" :key="key" :label="label">
+            <el-input v-model="sections[key]" type="textarea" :rows="3" />
           </el-form-item>
         </el-form>
 
+        <el-form v-if="hasPermission('student:resume:diagnose')" label-position="top">
+          <el-form-item label="目标岗位"><el-input v-model="targetJob" maxlength="64" /></el-form-item>
+          <el-form-item label="岗位要求"><el-input v-model="requirements" type="textarea" maxlength="6000" placeholder="粘贴招聘说明中的任职要求" /></el-form-item>
+        </el-form>
         <div class="student-actions resume-actions">
           <el-button v-permission="'student:resume:edit'" type="primary" :loading="saving" @click="handleSaveResume">保存简历</el-button>
         </div>
@@ -163,7 +163,7 @@
             <h3>简历预览</h3>
             <div class="resume-paper">
               <strong>{{ resumeForm.title || '简历标题' }}</strong>
-              <p v-if="resumeForm.parsedContent">{{ resumeForm.parsedContent }}</p>
+              <p v-if="previewText">{{ previewText }}</p>
               <el-empty v-else description="暂无简历内容" :image-size="54" />
             </div>
             <div class="integrity-box">
@@ -211,6 +211,7 @@
 </template>
 
 <script setup lang="ts">
+import PersonalArchive from './PersonalArchive.vue'
 import { hasPermission, hasAnyPermission } from '@/utils/permission'
 import { workspaceRole } from '@/utils/workspacePresentation'
 
@@ -259,7 +260,7 @@ const filteredArchive = computed(() =>
 const archivedCount = computed(() => filteredArchive.value.filter(row => row.hasResume).length)
 
 onMounted(async () => {
-  if (!hasPermission('student:list:view')) return
+  if (workspaceRole.value === 'student' || !hasPermission('student:list:view')) return
   archiveLoading.value = true
   try {
     const rows: ArchiveRow[] = []
@@ -285,6 +286,23 @@ const resumeForm = reactive<ResumeDTO>({
   parsedContent: '',
   templateCode: 'classic'
 })
+const sectionLabels = { education: '教育经历', projects: '项目经历', skills: '技能与证书', other: '其他经历与信息' }
+const sections = reactive({ education: '', projects: '', skills: '', other: '' })
+const targetJob = ref('')
+const requirements = ref('')
+const previewText = computed(() => Object.values(sections).filter(Boolean).join('\n\n'))
+const serialized = () => previewText.value.trim() ? JSON.stringify(sections) : ''
+function fillSections(raw: string) {
+  Object.assign(sections, { education: '', projects: '', skills: '', other: '' })
+  try {
+    const data = JSON.parse(raw)
+    if (data && Object.keys(sectionLabels).every(k => typeof data[k] === 'string')) {
+      for (const key of Object.keys(sections) as (keyof typeof sections)[]) sections[key] = data[key]
+      return
+    }
+  } catch { /* 历史简历也支持纯文本 */ }
+  sections.other = raw
+}
 const integrityScore = ref(0)
 
 // ================= 简历附件上传（本地 Word/PDF 文件 → 后端保存原件 + 解析文本） =================
@@ -301,7 +319,9 @@ const handleUploadFile = async (options: UploadRequestOptions) => {
     const vo = await uploadResume(file)
     // 解析结果回填编辑框，可继续手工微调后保存
     resumeForm.title = vo.title
-    resumeForm.parsedContent = vo.parsedContent
+    fillSections(vo.parsedContent)
+    resumeForm.parsedContent = serialized()
+    report.value = null
     if (vo.templateCode) resumeForm.templateCode = vo.templateCode
     if (vo.integrityScore != null) integrityScore.value = vo.integrityScore
     uploadedFile.value = { name: file.name }
@@ -338,7 +358,8 @@ onMounted(async () => {
     const detail = await getMyResume()
     if (detail) {
       resumeForm.title = detail.title || resumeForm.title
-      resumeForm.parsedContent = detail.parsedContent || resumeForm.parsedContent
+      fillSections(detail.parsedContent || '')
+      resumeForm.parsedContent = serialized()
       if (detail.templateCode) resumeForm.templateCode = detail.templateCode
       if (detail.integrityScore != null) integrityScore.value = detail.integrityScore
       if (detail.parsedContent?.startsWith('【简历原件】')) {
@@ -356,7 +377,10 @@ const handleSaveResume = async () => {
   if (!resumeForm.title) return ElMessage.warning('请填写简历标题')
   saving.value = true
   try {
-    await updateResume({ ...resumeForm })
+    const parsedContent = serialized()
+    await updateResume({ ...resumeForm, parsedContent })
+    resumeForm.parsedContent = parsedContent
+    report.value = null
     ElMessage.success('简历保存成功')
   } catch {
     // 请求拦截器已统一弹错，这里不再重复提示
@@ -370,10 +394,12 @@ const reportVisible = ref(false)
 const report = ref<DiagnosisResult | null>(null)
 const handleDiagnose = async () => {
   if (!hasPermission('student:resume:diagnose')) return
+  if (!targetJob.value.trim() || !requirements.value.trim()) return ElMessage.warning('请填写目标岗位和岗位要求')
+  if (serialized() !== resumeForm.parsedContent) return ElMessage.warning('请先保存当前简历修改')
   diagnosing.value = true
   try {
     // 新契约响应：reportId / targetJobName / overallScore / strengths / shortcomings / suggestions
-    report.value = await diagnoseResume(resumeForm.title)
+    report.value = await diagnoseResume(targetJob.value.trim(), requirements.value.trim())
     reportVisible.value = true
   } catch {
     // 请求拦截器已统一弹错
