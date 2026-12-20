@@ -165,9 +165,16 @@
           </div>
           <aside class="resume-preview" aria-label="简历预览与评分">
             <h3>简历预览</h3>
-            <div class="resume-paper">
-              <strong>{{ resumeForm.title || '简历标题' }}</strong>
-              <p v-if="previewText">{{ previewText }}</p>
+            <div class="resume-paper" :class="{ modern: resumeForm.templateCode === 'modern', tech: resumeForm.templateCode === 'tech' }">
+              <h4 class="paper-title">{{ resumeForm.title || '简历标题' }}</h4>
+              <div v-if="previewText.trim()" class="paper-sections">
+                <template v-for="(label, key) in sectionLabels" :key="key">
+                  <section v-if="sections[key].trim()" class="paper-section">
+                    <h5>{{ label }}</h5>
+                    <p>{{ sections[key] }}</p>
+                  </section>
+                </template>
+              </div>
               <el-empty v-else description="暂无简历内容" :image-size="54" />
             </div>
             <div class="integrity-box">
@@ -466,6 +473,23 @@ const handleDiagnose = async () => {
 .resume-preview h3 { margin: 0 0 10px; font-size: var(--text-card); }
 .resume-paper { background: var(--surface); min-height: 220px; max-height: 370px; overflow: auto; padding: var(--card-padding); border-radius: 10px; }
 .resume-paper p, .resume-insights p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+.resume-paper { container-type: inline-size; overflow-wrap: anywhere; }
+.paper-title { margin: 0 0 1em; padding-bottom: .6em; border-bottom: 3px double currentColor; text-align: center; font: bold 1.45rem/1.4 Georgia, "Songti SC", SimSun, serif; }
+.paper-sections { display: grid; gap: 1rem; }
+.paper-section h5 { margin: 0 0 .35em; font-size: .94rem; }
+.paper-section p { margin: 0; }
+.modern .paper-title { text-align: left; border: 0; padding: 0; font-family: inherit; }
+.modern .paper-section { display: grid; grid-template-columns: minmax(5em, 28%) minmax(0, 1fr); gap: .75em; border-top: 1px solid #cddbd9; padding-top: .8em; }
+.modern .paper-section h5 { color: #21615d; }
+.resume-paper.tech { background: #102337; color: #ecf4fa; }
+.tech .paper-title { text-align: left; border: 0; padding: .15em .55em; border-left: 4px solid #57dfcd; font-family: ui-monospace, monospace; }
+.tech .paper-sections { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.tech .paper-section { background: #19344a; border: 1px solid #345569; padding: .75rem; border-radius: 5px; }
+.tech .paper-section h5 { color: #87efdf; }
+.tech .paper-section:only-child { grid-column: 1 / -1; }
+@container (max-width: 300px) {
+  .tech .paper-sections, .modern .paper-section { grid-template-columns: 1fr; }
+}
 .resume-preview .integrity-box { margin: 10px 0; padding-inline: 0; background: transparent; }
 .resume-ai { color: var(--teal-text); background: var(--tint-teal); border-color: var(--ai-teal); }
 .upload-section :deep(.el-upload-dragger) { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; }
