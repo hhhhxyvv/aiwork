@@ -4,6 +4,9 @@ import type { StudentJob } from './jobRecommendations'
 
 export interface ManagedJob extends StudentJob {
   publisherId: number
+  publisherRole?: string
+  publisherDepartment?: string | null
+  rejectionReason?: string | null
   deadline: string | null
   status: 0 | 1 | 2
   createTime: string | null
@@ -77,5 +80,15 @@ export const createJob = (data: JobForm) => submitCommand('/job/post', 'post', d
 
 export const editJob = (id: number, data: JobForm) => submitCommand('/job/update', 'put', { ...data, id })
 
-export const auditJob = (jobId: number, auditStatus: 1 | 2) =>
-  submitCommand('/job/admin/audit', 'post', { jobId, auditStatus })
+export const auditJob = (jobId: number, auditStatus: 1 | 2, reason?: string) =>
+  submitCommand('/job/admin/audit', 'post', { jobId, auditStatus, reason })
+
+export interface JobReview {
+  actorId: number
+  action: 'SUBMITTED' | 'RETURNED' | 'APPROVED' | 'CLOSED'
+  reason: string | null
+  createdAt: string
+}
+export const getJobReviewHistory = (id: number) =>
+  request.get<unknown, JobReview[]>(`/job/${id}/review-history`)
+export const closeCounselorJob = (id: number) => request.post(`/job/${id}/close`)

@@ -13,6 +13,7 @@
         <el-table v-loading="auditLoading" :data="adminAuditList" row-key="id" stripe empty-text="暂无待审核岗位">
           <el-table-column label="岗位名称" min-width="150"><template #default="{ row }">{{ displayJobTitle(row.jobTitle) }}</template></el-table-column>
           <el-table-column prop="publisherId" label="发布人 ID" width="100" />
+          <el-table-column prop="publisherDepartment" label="发布院系" min-width="125" />
           <el-table-column prop="industryType" label="行业" min-width="110" />
           <el-table-column prop="city" label="城市" width="100" />
           <el-table-column label="月薪（元）" width="140">
@@ -25,7 +26,8 @@
           <el-table-column label="审核操作" width="160" fixed="right">
             <template #default="{ row }">
               <el-button link type="success" :disabled="auditing !== null" @click="reviewJob(row, 1)">批准</el-button>
-              <el-button link type="danger" :disabled="auditing !== null" @click="reviewJob(row, 2)">驳回</el-button>
+              <el-button link type="danger" :disabled="auditing !== null" @click="reviewJob(row, 2)">{{ row.publisherRole === 'COUNSELOR' ? '退回' : '驳回' }}</el-button>
+              <el-button v-if="row.publisherRole === 'COUNSELOR'" link @click="showHistory(row.id)">记录</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -59,13 +61,16 @@
           <el-table-column label="岗位状态" width="100">
             <template #default="{ row }">
               <el-tag :type="row.status === 1 ? 'success' : row.status === 0 ? 'warning' : 'info'">
-                {{ jobStatuses[row.status as ManagedJob['status']] }}
+                {{ row.rejectionReason ? '已退回' : jobStatuses[row.status as ManagedJob['status']] }}
               </el-tag>
+              <p v-if="row.rejectionReason" class="job-return-reason">{{ row.rejectionReason }}</p>
             </template>
           </el-table-column>
-          <el-table-column v-if="hasPermission('job:post:edit')" label="操作" width="90">
+          <el-table-column v-if="hasPermission('job:post:edit')" label="操作" min-width="145">
             <template #default="{ row }">
-              <el-button link type="primary" @click="openJobForm(row)">修改</el-button>
+              <el-button link type="primary" @click="openJobForm(row)">{{ row.rejectionReason ? '修改重提' : '修改' }}</el-button>
+              <el-button v-if="row.publisherRole === 'COUNSELOR'" link @click="showHistory(row.id)">记录</el-button>
+              <el-button v-if="row.publisherRole === 'COUNSELOR' && row.status === 1" link type="danger" @click="closePosting(row.id)">下架</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -174,6 +179,16 @@
         </el-table>
       </el-card>
     </div>
+    <el-dialog v-model="historyVisible" title="岗位审核记录" width="min(660px, 94vw)">
+      <el-table :data="jobHistory">
+        <el-table-column label="操作" width="100">
+          <template #default="{ row }">{{ reviewActions[row.action as JobReview['action']] }}</template>
+        </el-table-column>
+        <el-table-column prop="actorId" label="操作人 ID" width="100" />
+        <el-table-column prop="reason" label="退回原因" min-width="155" />
+        <el-table-column prop="createdAt" label="时间" min-width="150" />
+      </el-table>
+    </el-dialog>
   </div>
 </template>
 
@@ -183,9 +198,9 @@ import { hasPermission, hasAnyPermission } from '@/utils/permission'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { displayJobTitle } from '@/utils/workspacePresentation'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { getStudentJobs, getStudentJobsByCursor, type StudentJob } from '@/api/jobRecommendations'
-import { auditJob, createJob, editJob, getOwnJobs, getPendingJobs, type CommandOutcome, type JobForm, type ManagedJob } from '@/api/jobWorkflow'
+import { auditJob, closeCounselorJob, createJob, editJob, getJobReviewHistory, getOwnJobs, getPendingJobs, type CommandOutcome, type JobForm, type JobReview, type ManagedJob } from '@/api/jobWorkflow'
 import StudentJobDetail from './StudentJobDetail.vue'
 
 const canBrowse = computed(() => hasPermission('job:post:view'))
@@ -332,8 +347,15 @@ async function reviewJob(row: ManagedJob, decision: 1 | 2) {
   if (!canAudit.value || auditing.value !== null) return
   auditing.value = row.id
   try {
-    if (!jobCommandSucceeded(await auditJob(row.id, decision))) return
-    ElMessage.success(decision === 1 ? '岗位审核通过' : '岗位已驳回')
+    let reason: string | undefined
+    if (decision === 2 && row.publisherRole === 'COUNSELOR') {
+      const result = await ElMessageBox.prompt('请输入退回原因', '退回岗位', {
+        inputValidator: value => !!value?.trim() && value.trim().length <= 500 || '请填写 1–500 字的退回原因'
+      })
+      reason = result.value.trim()
+    }
+    if (!jobCommandSucceeded(await auditJob(row.id, decision, reason))) return
+    ElMessage.success(decision === 1 ? '岗位审核通过' : row.publisherRole === 'COUNSELOR' ? '岗位已退回' : '岗位已驳回')
     await loadAuditJobs()
     if (canManage.value) void loadOwnJobs()
     if (canBrowse.value) void loadStudentJobs()
@@ -342,6 +364,25 @@ async function reviewJob(row: ManagedJob, decision: 1 | 2) {
   } finally {
     auditing.value = null
   }
+}
+
+const historyVisible = ref(false)
+const jobHistory = ref<JobReview[]>([])
+const reviewActions: Record<JobReview['action'], string> = { SUBMITTED: '提交', RETURNED: '退回', APPROVED: '通过', CLOSED: '下架' }
+async function showHistory(id: number) {
+  try {
+    jobHistory.value = await getJobReviewHistory(id)
+    historyVisible.value = true
+  } catch { /* 请求拦截器显示失败原因。 */ }
+}
+async function closePosting(id: number) {
+  try {
+    await ElMessageBox.confirm('下架后学生端将无法查看和投递。', '确认下架')
+    await closeCounselorJob(id)
+    ElMessage.success('岗位已下架')
+    await loadOwnJobs()
+    if (canBrowse.value) void loadStudentJobs()
+  } catch { /* 取消不提交，下架失败由请求拦截器提示。 */ }
 }
 
 function jobCommandSucceeded(result: CommandOutcome) {

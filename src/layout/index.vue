@@ -63,6 +63,7 @@
         </div>
 
         <div class="nav-right">
+          <InternshipInbox />
           <el-badge v-if="canAccessPath('/chat')" :value="unreadTotal" :hidden="!unreadTotal"><el-button link type="primary" @click="router.push('/chat')"><el-icon><Bell /></el-icon><span>招聘消息</span></el-button></el-badge>
           <el-button v-if="canAccessPath('/file-demo')" link type="primary" @click="router.push('/file-demo')">文件传输演示</el-button>
           <el-tag effect="dark" type="primary" class="role-badge">
@@ -95,6 +96,7 @@
 </template>
 
 <script setup lang="ts">
+import InternshipInbox from './InternshipInbox.vue'
 import { useChatConnection, unreadTotal } from "@/composables/useChatConnection"
 useChatConnection()
 import { ref, computed, provide, readonly, watch } from 'vue'
