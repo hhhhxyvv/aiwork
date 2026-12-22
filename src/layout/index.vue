@@ -143,7 +143,7 @@ const roleNameMap: Record<string, string> = {
 
 // 菜单只按服务器实际授权过滤
 const isStudent = computed(() => workspaceRole.value === 'student')
-const studentMenuOrder = ['/dashboard', '/job', '/resume', '/ai-interview', '/practice', '/chat', '/policy', '/interview']
+const studentMenuOrder = ['/dashboard', '/job', '/resume', '/ai-interview', '/practice', '/chat', '/policy']
 const menuList = computed(() => {
   const menus = userSession.menus.filter(item => item.showInSidebar && canAccessPath(item.path))
   if (!isStudent.value) return menus

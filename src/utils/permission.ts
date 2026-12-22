@@ -8,7 +8,7 @@ export function canAskEmploymentPolicy(): boolean {
 export function canAccessPath(path: string): boolean {
   if (path === '/pending-authorization') return true
   if (path === '/policy' && !canAskEmploymentPolicy()) return false
-  return userSession.menus.some(menu => menu.path === path)
+  return path !== '/interview' && userSession.menus.some(menu => menu.path === path)
 }
 export function getLandingPath(): string {
   if (canAccessPath('/role')) return '/role'

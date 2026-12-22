@@ -79,7 +79,7 @@
           <p v-if="studentApplications">{{ pendingInterviews }} 项已邀约面试</p>
           <p v-else>面试邀约暂不可用</p>
           <p>梳理岗位要求，提前练习项目介绍。</p>
-          <el-button v-if="canAccessPath('/ai-interview') || canAccessPath('/interview')" round @click="$router.push(canAccessPath('/ai-interview') ? '/ai-interview' : '/interview')">去准备</el-button>
+          <el-button v-if="canAccessPath('/ai-interview')" round @click="$router.push('/ai-interview')">去准备</el-button>
         </section>
       </div>
 
@@ -153,7 +153,6 @@
           </el-table-column>
           <el-table-column label="跟进" width="135">
             <template #default>
-              <el-button v-if="canAccessPath('/interview')" link type="primary" @click="$router.push('/interview')">打开面试辅导</el-button>
             </template>
           </el-table-column>
         </el-table>

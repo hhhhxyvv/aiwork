@@ -1,130 +1,7 @@
 <template>
   <div class="interview-container">
-    <h1 class="workspace-heading">{{ mode === 'simulation' ? 'AI 模拟面试' : '面试辅导' }}</h1>
-    <template v-if="mode !== 'simulation'">
-      <el-card v-if="hasPermission('interview:question:manage')" style="margin:16px 0">
-        <template #header>模拟题库（本地演示）</template>
-        <el-input v-model="questionDraft" type="textarea" :rows="4" placeholder="每行一个题目" />
-        <el-button type="primary" @click="saveQuestions">保存本地题库</el-button>
-      </el-card>
-      <el-empty v-if="hasPermission('interview:candidate:review') && !hasPermission('interview:candidate:view')" description="已获得候选人复核权限；请配置候选人查看权限以选择记录。" />
-      <el-empty v-if="hasAnyPermission(['interview:coaching:record','interview:training:remind','interview:ledger:export']) && !hasPermission('student:warning:view')" description="已获得帮扶操作权限；请配置学生预警查看权限以选择对象。" />
-      <el-empty v-if="hasPermission('interview:supervision:send') && !hasPermission('interview:stats:view')" description="已获得督办权限；请配置面试统计查看权限以选择对象。" />
-      <!-- ================= 1. 院系管理员：全院各专业 AI 面试学情与工作督办 ================= -->
-      <div v-if="hasPermission('interview:stats:view')" class="role-box">
-        <el-card shadow="hover">
-          <template #header>
-            <div class="header-flex">
-              <div>
-                <span class="section-title">全院各专业毕业生模拟面试学情诊断总览</span>
-                <span class="sub-tip">监控各专业参训率、面试均分与辅导员帮扶台账落实度</span>
-              </div>
-              <el-button v-permission="'interview:supervision:send'" type="danger" plain @click="sendSupervisionOrder">一键下发学院重点督办令</el-button>
-            </div>
-          </template>
-          <el-table :data="adminMajorStats" stripe style="width: 100%">
-            <el-table-column prop="major" label="专业名称" width="160" />
-            <el-table-column prop="counselor" label="辅导员" width="110" />
-            <el-table-column prop="total" label="毕业生总数" width="110" align="center" />
-            <el-table-column prop="rate" label="模考参训率" width="150">
-              <template #default="{ row }">
-                <el-progress :percentage="row.rate" :status="row.rate >= 80 ? 'success' : 'exception'" />
-              </template>
-            </el-table-column>
-            <el-table-column prop="avgScore" label="平均分" width="110" align="center">
-              <template #default="{ row }">
-                <span :class="row.avgScore < 70 ? 'text-danger font-bold' : 'font-bold'">{{ row.avgScore }} 分</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="warnCount" label="低分预警人数" width="120" align="center">
-              <template #default="{ row }">
-                <el-tag type="danger">{{ row.warnCount }} 人</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column prop="taskRate" label="帮扶完成度" width="150">
-              <template #default="{ row }">
-                <el-progress :percentage="row.taskRate" :status="row.taskRate === 100 ? 'success' : 'warning'" />
-              </template>
-            </el-table-column>
-          </el-table>
-        </el-card>
-      </div>
-
-      <!-- ================= 2. 企业 HR：AI 校招视频初筛中心 ================= -->
-      <div v-if="hasPermission('interview:candidate:view')" class="role-box">
-        <el-card shadow="hover">
-          <template #header>
-            <div class="header-flex">
-              <div>
-                <span class="section-title">候选人 AI 视频初面评估库</span>
-                <span class="sub-tip">AI 自动提取回答逐字稿、情绪分析与防作弊切片</span>
-              </div>
-            </div>
-          </template>
-          <el-table :data="hrCandidateList" stripe style="width: 100%">
-            <el-table-column prop="name" label="姓名" width="100" />
-            <el-table-column prop="school" label="毕业院校/专业" width="180" />
-            <el-table-column prop="jobTitle" label="应聘岗位" width="140" />
-            <el-table-column prop="aiScore" label="AI 胜任分" width="100" align="center">
-              <template #default="{ row }">
-                <el-tag :type="row.aiScore >= 80 ? 'success' : 'danger'">{{ row.aiScore }} 分</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column prop="summary" label="AI 面评摘要" min-width="260" />
-            <el-table-column prop="status" label="流程状态" width="110" align="center">
-              <template #default="{ row }">
-                <el-tag v-if="row.status === 'passed'" type="success">已发复试</el-tag>
-                <el-tag v-else-if="row.status === 'rejected'" type="info">已淘汰</el-tag>
-                <el-tag v-else type="primary">待复核</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="200" fixed="right" align="center">
-              <template #default="{ row }">
-                <el-button link type="primary" @click="previewVideo(row)">看切片</el-button>
-                <el-button v-permission="'interview:candidate:review'" link type="success" :disabled="row.status !== 'pending'" @click="passCandidate(row)">发复试</el-button>
-                <el-button v-permission="'interview:candidate:review'" link type="danger" :disabled="row.status !== 'pending'" @click="rejectCandidate(row)">淘汰</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-        </el-card>
-      </div>
-
-      <!-- ================= 3. 辅导员：班级面试学情与帮扶台账 ================= -->
-      <div v-if="workspaceRole === 'counselor' && hasAnyPermission(['student:warning:view','interview:stats:view'])" class="role-box">
-        <el-card shadow="hover">
-          <template #header>
-            <div class="header-flex">
-              <div>
-                <span class="section-title">班级面试学情监控与帮扶台账</span>
-                <span v-if="counselorParticipantCount !== null" class="sub-tip">参加练习 {{ counselorParticipantCount }} 人，低分预警 {{ counselorStudents.length }} 人</span>
-              </div>
-              <div>
-                <el-button v-permission="'interview:training:remind'" type="primary" plain disabled title="催促接口暂未接入">一键催促未参训</el-button>
-                <el-button v-permission="'interview:ledger:export'" type="success" disabled title="台账导出暂未接入">导出帮扶台账 (Excel)</el-button>
-              </div>
-            </div>
-          </template>
-          <el-table :data="counselorStudents" v-loading="counselorStatsLoading" stripe style="width: 100%" :empty-text="counselorEmptyText">
-            <el-table-column prop="name" label="姓名" width="100" />
-            <el-table-column prop="className" label="班级" width="150" />
-            <el-table-column prop="avgScore" label="答题均分" width="110" align="center">
-              <template #default="{ row }">
-                <span>{{ row.avgScore == null ? '—' : row.avgScore + ' 分' }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="lowCount" label="低于 60 分的答题轮数" min-width="180" />
-            <el-table-column label="管理操作" width="140" align="center">
-              <template #default="{ row }">
-                <el-button v-permission="'interview:coaching:record'" link type="primary" disabled title="约谈接口暂未接入">一键约谈</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-        </el-card>
-      </div>
-
-      <!-- ================= 4. 学生：真视频摄像头实战面试 ================= -->
-    </template>
-    <div v-if="workspaceRole === 'student' && mode !== 'management' && hasPermission('interview:practice:use')" class="role-box">
+    <h1 class="workspace-heading">AI 模拟面试</h1>
+    <div v-if="workspaceRole === 'student' && hasPermission('interview:practice:use')" class="role-box">
       <!-- 准备接通卡片 -->
       <div v-if="mode === 'simulation' && !isInterviewing" class="interview-preparation">
         <ol class="prep-steps" aria-label="面试进度">
@@ -239,19 +116,26 @@
               <div class="sub-text">{{ currentQuestion }}</div>
             </div>
             <div v-if="mode === 'simulation'" class="answer-panel">
-              <el-input v-if="!currentScore" v-model="answerText" type="textarea" :rows="3"
-                        maxlength="2000" show-word-limit aria-label="本题回答" placeholder="填写本题回答"
-                        :disabled="scoring" />
+              <div v-if="!currentScore">
+                <template v-if="systemDictation">
+                  <label for="interview-dictation">系统听写已就绪。点击下方转写区，{{ dictationHint }}，完成后提交本题。</label>
+                  <textarea id="interview-dictation" ref="dictationField" v-model="answerText" maxlength="2000" :disabled="scoring" rows="3" aria-label="系统听写转写区" />
+                </template>
+                <el-button v-else :disabled="scoring || speechLoading || isSpeaking || finishingVoice" @click="toggleVoice">
+                  {{ finishingVoice ? '正在完成识别…' : listening ? '结束语音回答' : answerText ? '继续语音回答' : '开始语音回答' }}
+                </el-button>
+                <p v-if="!systemDictation" aria-live="polite">{{ answerText || (listening ? '正在聆听，请回答…' : '点击开始后，对着麦克风回答本题。') }}</p>
+              </div>
               <div v-else class="feedback-box" aria-live="polite">
                 <strong>{{ scoreSummary(currentScore) }}</strong>
                 <div class="feedback-text">{{ currentScore.realtimeFeedback }}</div>
               </div>
             </div>
             <div class="ctrl-btns">
-              <el-button v-if="mode === 'simulation'" :disabled="speechLoading || isSpeaking" @click="speakQuestion(currentQuestion, currentQuestionIndex, true)">重播提问</el-button>
+              <el-button v-if="mode === 'simulation'" :disabled="listening || speechLoading || isSpeaking" @click="speakQuestion(currentQuestion, currentQuestionIndex, true)">重播提问</el-button>
               <el-button plain type="danger" :disabled="scoring" @click="mode === 'simulation' && answeredCount ? finishReport() : stopInterview()">结束并退出面试</el-button>
               <el-button v-if="mode === 'simulation' && !currentScore" type="primary"
-                         :loading="scoring" :disabled="!answerText.trim()" @click="submitAnswer">提交本题</el-button>
+                         :loading="scoring" :disabled="listening || !answerText.trim()" @click="submitAnswer">提交本题</el-button>
               <el-button v-if="mode !== 'simulation' || currentScore" v-permission="'interview:practice:use'" type="primary" @click="nextQuestion">
                 {{ currentQuestionIndex < questionList.length - 1 ? '下一题' : '完成面试，查看报告' }}
               </el-button>
@@ -341,71 +225,20 @@
 </template>
 
 <script setup lang="ts">
-import { hasPermission, hasAnyPermission } from '@/utils/permission'
+import { hasPermission } from '@/utils/permission'
 import { displayJobTitle, workspaceRole } from '@/utils/workspacePresentation'
 
-import { computed, ref, onBeforeUnmount, onMounted, nextTick, watch } from 'vue'
+import { computed, ref, onBeforeUnmount, nextTick, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { finishInterview, getInterviewHistory, getInterviewHistoryDetail, submitInterviewAnswer, type InterviewHistorySession, type InterviewScene, getInterviewSpeech, type InterviewVoice, listInterviewPracticeJobs, prepareInterviewQuestions, type InterviewPracticeJob, type InterviewDifficulty } from '@/api/interview'
 import { useRoute } from 'vue-router'
 import { getMyResume } from '@/api/resume'
 import type { InterviewRecord, ResumeVO } from '@/api/types'
-import request from '@/utils/request'
 
 const route = useRoute()
-const { mode } = defineProps<{ mode?: 'simulation' | 'management' }>()
+const { mode } = defineProps<{ mode?: 'simulation' }>()
 
 
-// 1. 管理员数据
-const adminMajorStats = ref([
-  { major: '计算机科学与技术', counselor: '王老师', total: 120, rate: 91, avgScore: 78.5, warnCount: 6, taskRate: 83 },
-  { major: '大数据科学与技术', counselor: '赵老师', total: 85, rate: 64, avgScore: 68.4, warnCount: 14, taskRate: 42 }
-])
-const sendSupervisionOrder = () => ElMessage.warning('已向参训率落后的辅导员（赵老师）下达《重点就业帮扶督办单》！')
-
-// 2. HR 数据
-const hrCandidateList = ref([
-  { name: '陈同学', school: '计科 / 本科', jobTitle: '前端实习生', aiScore: 88, summary: 'Vue3 与工程化熟练，STAR 逻辑清晰，推荐复试。', status: 'pending' },
-  { name: '刘同学', school: '信管 / 本科', jobTitle: '产品助理', aiScore: 56, summary: '作答多次严重停顿，缺乏项目实战沉淀，匹配度较低。', status: 'pending' }
-])
-const previewVideo = (row: any) => ElMessage.info(`正在加载 ${row.name} 的面试回答高光切片视频与逐字稿...`)
-const passCandidate = (row: any) => { row.status = 'passed'; ElMessage.success(`已向 ${row.name} 发送技术复试通知！`) }
-const rejectCandidate = (row: any) => { row.status = 'rejected'; ElMessage.info(`已淘汰该候选人并归档至人才库`) }
-
-// 3. 辅导员数据
-interface CounselorWarning {
-  realName: string | null
-  className: string | null
-  avgScore: number | null
-  lowCount: number
-}
-const counselorWarnings = ref<CounselorWarning[]>([])
-const counselorParticipantCount = ref<number | null>(null)
-const counselorStatsLoading = ref(false)
-const counselorEmptyText = computed(() => {
-  if (!hasPermission('interview:stats:view')) return '当前账号缺少面试统计查看权限'
-  if (counselorStatsLoading.value) return '正在加载面试统计'
-  if (counselorParticipantCount.value === null) return '面试统计加载失败，请刷新重试'
-  return '暂无达到预警条件的学生（至少两轮得分低于 60 分）'
-})
-const counselorStudents = computed(() => counselorWarnings.value.map(row => ({
-  ...row, name: row.realName?.trim() || '未登记姓名'
-})))
-onMounted(async () => {
-  if (workspaceRole.value !== 'counselor' || !hasPermission('interview:stats:view')) return
-  counselorStatsLoading.value = true
-  try {
-    const result = await request.get<unknown, { participantCount: number; lowScoreStudents: CounselorWarning[] }>('/interview/counselor/stats')
-    counselorWarnings.value = result.lowScoreStudents ?? []
-    counselorParticipantCount.value = result.participantCount
-  } catch {
-    counselorParticipantCount.value = null
-  } finally {
-    counselorStatsLoading.value = false
-  }
-})
-
-// ================= 4. 学生实战视频面试核心逻辑 =================
 const isSpeaking = ref(false)
 let speakingUtterance: SpeechSynthesisUtterance | null = null
 const isInterviewing = ref(false)
@@ -418,13 +251,6 @@ const questionList = ref([
   '在你的项目经历中，遇到的最大技术难题是什么？你是如何定位并解决的？',
   '谈谈你对 Vue3 响应式原理与组合式 API（Composition API）设计思想的理解。'
 ])
-const questionDraft = ref(questionList.value.join('\n'))
-function saveQuestions() {
-  if (!hasPermission('interview:question:manage')) return
-  const questions = questionDraft.value.split('\n').map(s => s.trim()).filter(Boolean)
-  if (!questions.length) return ElMessage.warning('至少保留一道题目')
-  questionList.value = questions; ElMessage.success('本地演示题库已更新，刷新页面后恢复')
-}
 const currentQuestionIndex = ref(0)
 const currentQuestion = ref(questionList.value[0])
 const countdown = ref(60)
@@ -616,6 +442,81 @@ const checking = ref(false)
 const starting = ref(false)
 const practiceScene = ref<InterviewScene | 'resume'>('general')
 const answerText = ref('')
+interface VoiceRecognizer {
+  lang: string
+  continuous: boolean
+  onresult: ((event: { resultIndex: number, results: ArrayLike<{ isFinal: boolean, 0: { transcript: string } }> }) => void) | null
+  onend: (() => void) | null
+  onerror: ((event: { error: string }) => void) | null
+  start(): void
+  stop(): void
+  abort(): void
+}
+type RecognitionConstructor = new () => VoiceRecognizer
+let recognizer: VoiceRecognizer | null = null
+const listening = ref(false)
+const finishingVoice = ref(false)
+
+function releaseVoice() {
+  const active = recognizer
+  recognizer = null
+  listening.value = finishingVoice.value = false
+  active?.abort()
+}
+
+const dictationHint = /Windows/i.test(navigator.userAgent) ? '按 Windows + H 开始说话' : '启动设备的听写功能后说话'
+const systemDictation = ref(false)
+const dictationField = ref<HTMLTextAreaElement | null>(null)
+
+function useSystemDictation() {
+  releaseVoice()
+  systemDictation.value = true
+  void nextTick(() => dictationField.value?.focus())
+}
+
+function toggleVoice() {
+  if (recognizer) {
+    finishingVoice.value = true
+    recognizer.stop()
+    return
+  }
+  const browser = window as Window & { SpeechRecognition?: RecognitionConstructor, webkitSpeechRecognition?: RecognitionConstructor }
+  const Recognition = browser.SpeechRecognition || browser.webkitSpeechRecognition
+  if (!Recognition) return useSystemDictation()
+  const active = new Recognition()
+  active.lang = 'zh-CN'
+  active.continuous = true
+  recognizer = active
+  active.onresult = event => {
+    if (recognizer !== active) return
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      if (event.results[i].isFinal) answerText.value = (answerText.value + event.results[i][0].transcript).slice(0, 2000)
+    }
+    if (answerText.value.length === 2000 && !finishingVoice.value) {
+      ElMessage.info('本题回答已达 2000 字')
+      toggleVoice()
+    }
+  }
+  active.onerror = event => {
+    if (recognizer !== active) return
+    if (event.error === 'aborted' && finishingVoice.value) return
+    if (event.error === 'no-speech') return ElMessage.info('未检测到声音，点击语音回答可继续。')
+    if (event.error === 'audio-capture') return ElMessage.warning('未检测到可用麦克风，请检查系统输入设备。')
+    if (event.error === 'not-allowed') return ElMessage.warning('请在浏览器地址栏允许使用麦克风，再开始回答。')
+    useSystemDictation()
+  }
+  active.onend = () => {
+    if (recognizer !== active) return
+    recognizer = null
+    listening.value = finishingVoice.value = false
+  }
+  try {
+    active.start()
+    listening.value = true
+  } catch {
+    useSystemDictation()
+  }
+}
 const currentScore = ref<InterviewRecord | null>(null)
 const scoring = ref(false)
 const answeredCount = ref(0)
@@ -872,7 +773,9 @@ async function loadReport() {
   }
 }
 
-const finishReport = async () => {
+
+async function finishReport() {
+  releaseVoice()
   if (!hasPermission('interview:practice:use')) return
   stopInterview()
   reportVisible.value = true
@@ -880,7 +783,9 @@ const finishReport = async () => {
 }
 
 // 退出并关闭摄像头硬件
-const stopInterview = () => {
+
+function stopInterview() {
+  releaseVoice()
   cancelSpeech()
   resetQuestionSpeech()
   if (timer) clearInterval(timer)
@@ -996,6 +901,7 @@ onBeforeUnmount(() => {
 .score-card.main .score-label { color: rgba(255, 255, 255, 0.85); }
 .feedback-box { margin-top: 16px; padding: 14px 16px; background: #f5f7fa; border-radius: 10px; }
 .feedback-title { font-size: 14px; font-weight: 600; color: #303133; margin-bottom: 8px; }
+.answer-panel textarea { display: block; box-sizing: border-box; width: 100%; margin-top: 8px; padding: 10px; font: inherit; }
 .answer-panel .feedback-box { margin: 0; color: #303133; }
 .feedback-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.8; color: #606266; }
 

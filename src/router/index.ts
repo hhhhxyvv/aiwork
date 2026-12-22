@@ -68,17 +68,6 @@ export const routes: RouteRecordRaw[] = [
         }
       },
       {
-        path: 'interview',
-        name: 'Interview',
-        props: () => ({ mode: canAccessPath('/ai-interview') ? 'management' : undefined }),
-        component: () => import('@/views/interview/index.vue'),
-        meta: {
-          title: '面试辅导',
-          icon: 'ChatLineRound',
-          requiresAuth: true,
-        }
-      },
-      {
         path: 'ai-interview',
         name: 'AiInterview',
         component: () => import('@/views/interview/index.vue'),
@@ -173,7 +162,6 @@ router.beforeEach(async (to) => {
     if (!localStorage.getItem('token')) return to.path === '/login' ? true : { path: '/login' }
     if (to.path === '/login') return getLandingPath()
     if (to.path === '/pending-authorization' && getLandingPath() !== to.path) return getLandingPath()
-    if (to.path === '/interview' && !canAccessPath(to.path) && canAccessPath('/ai-interview')) return '/ai-interview'
     if (to.meta.requiresAuth && !canAccessPath(to.path)) return getLandingPath()
   }
 })

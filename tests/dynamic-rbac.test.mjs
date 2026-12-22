@@ -172,10 +172,10 @@ test('all three desktop login flows accept arbitrary roles and share authoritati
     assert.ok(h.calls.some(call=>call.url==='/api/auth/info'))
   }
 })
-test('an operation-only custom role gets its feature route',async()=>{
+test('retired interview coaching is skipped when choosing a landing route',async()=>{
   const h=harness();const s=h.load('store/user');const p=h.load('utils/permission')
   h.transport.data.permissions=['interview:coaching:record'];await s.refreshSession()
-  assert.equal(p.getLandingPath(),'/interview')
+  assert.equal(p.getLandingPath(),'/pending-authorization')
   h.transport.data.permissions=['student:archive:remind'];await s.refreshSession()
   assert.equal(p.getLandingPath(),'/resume')
 })
