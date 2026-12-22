@@ -117,14 +117,11 @@
             </div>
             <div v-if="mode === 'simulation'" class="answer-panel">
               <div v-if="!currentScore">
-                <template v-if="systemDictation">
-                  <label for="interview-dictation">系统听写已就绪。点击下方转写区，{{ dictationHint }}，完成后提交本题。</label>
-                  <textarea id="interview-dictation" ref="dictationField" v-model="answerText" maxlength="2000" :disabled="scoring" rows="3" aria-label="系统听写转写区" />
-                </template>
-                <el-button v-else :disabled="scoring || speechLoading || isSpeaking || finishingVoice" @click="toggleVoice">
+                <el-button :disabled="scoring || speechLoading || isSpeaking || finishingVoice" @click="toggleVoice">
                   {{ finishingVoice ? '正在完成识别…' : listening ? '结束语音回答' : answerText ? '继续语音回答' : '开始语音回答' }}
                 </el-button>
-                <p v-if="!systemDictation" aria-live="polite">{{ answerText || (listening ? '正在聆听，请回答…' : '点击开始后，对着麦克风回答本题。') }}</p>
+                <p class="answer-transcript" aria-live="polite">{{ answerText || (listening ? '正在聆听，请回答…' : '点击开始后，对着麦克风回答本题。') }}</p>
+                <p v-if="voiceError" role="status">{{ voiceError }}</p>
               </div>
               <div v-else class="feedback-box" aria-live="polite">
                 <strong>{{ scoreSummary(currentScore) }}</strong>
@@ -135,7 +132,7 @@
               <el-button v-if="mode === 'simulation'" :disabled="listening || speechLoading || isSpeaking" @click="speakQuestion(currentQuestion, currentQuestionIndex, true)">重播提问</el-button>
               <el-button plain type="danger" :disabled="scoring" @click="mode === 'simulation' && answeredCount ? finishReport() : stopInterview()">结束并退出面试</el-button>
               <el-button v-if="mode === 'simulation' && !currentScore" type="primary"
-                         :loading="scoring" :disabled="listening || !answerText.trim()" @click="submitAnswer">提交本题</el-button>
+                         :loading="scoring" :disabled="listening || finishingVoice || !answerText.trim()" @click="submitAnswer">提交本题</el-button>
               <el-button v-if="mode !== 'simulation' || currentScore" v-permission="'interview:practice:use'" type="primary" @click="nextQuestion">
                 {{ currentQuestionIndex < questionList.length - 1 ? '下一题' : '完成面试，查看报告' }}
               </el-button>
@@ -442,79 +439,106 @@ const checking = ref(false)
 const starting = ref(false)
 const practiceScene = ref<InterviewScene | 'resume'>('general')
 const answerText = ref('')
-interface VoiceRecognizer {
-  lang: string
-  continuous: boolean
-  onresult: ((event: { resultIndex: number, results: ArrayLike<{ isFinal: boolean, 0: { transcript: string } }> }) => void) | null
-  onend: (() => void) | null
-  onerror: ((event: { error: string }) => void) | null
-  start(): void
-  stop(): void
-  abort(): void
-}
-type RecognitionConstructor = new () => VoiceRecognizer
-let recognizer: VoiceRecognizer | null = null
+let recorder: MediaRecorder | null = null
+let transcription: AbortController | null = null
+let recordingTimeout: ReturnType<typeof setTimeout> | undefined
 const listening = ref(false)
 const finishingVoice = ref(false)
+const voiceError = ref('')
 
 function releaseVoice() {
-  const active = recognizer
-  recognizer = null
+  const active = recorder
+  recorder = null
+  clearTimeout(recordingTimeout)
+  transcription?.abort()
+  transcription = null
   listening.value = finishingVoice.value = false
-  active?.abort()
+  voiceError.value = ''
+  if (active && active.state !== 'inactive') active.stop()
 }
 
-const dictationHint = /Windows/i.test(navigator.userAgent) ? '按 Windows + H 开始说话' : '启动设备的听写功能后说话'
-const systemDictation = ref(false)
-const dictationField = ref<HTMLTextAreaElement | null>(null)
-
-function useSystemDictation() {
-  releaseVoice()
-  systemDictation.value = true
-  void nextTick(() => dictationField.value?.focus())
+async function transcribeRecording(audio: Blob, signal: AbortSignal) {
+  const context = new AudioContext()
+  let decoded: AudioBuffer
+  try {
+    decoded = await context.decodeAudioData(await audio.arrayBuffer())
+  } finally {
+    await context.close()
+  }
+  signal.throwIfAborted()
+  const sampleRate = 16000
+  const mono = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * sampleRate)), sampleRate)
+  const source = mono.createBufferSource()
+  source.buffer = decoded
+  source.connect(mono.destination)
+  source.start()
+  const rendered = await mono.startRendering()
+  const input = new Float32Array(rendered.length)
+  rendered.copyFromChannel(input, 0)
+  const response = await fetch('http://127.0.0.1:7866/transcribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: input.buffer,
+    signal,
+  })
+  if (!response.ok) throw new Error('Local transcription failed')
+  const result: { text: string } = await response.json()
+  return result.text.trim()
 }
 
 function toggleVoice() {
-  if (recognizer) {
+  if (recorder) {
+    if (recorder.state === 'inactive') return
     finishingVoice.value = true
-    recognizer.stop()
+    recorder.stop()
     return
   }
-  const browser = window as Window & { SpeechRecognition?: RecognitionConstructor, webkitSpeechRecognition?: RecognitionConstructor }
-  const Recognition = browser.SpeechRecognition || browser.webkitSpeechRecognition
-  if (!Recognition) return useSystemDictation()
-  const active = new Recognition()
-  active.lang = 'zh-CN'
-  active.continuous = true
-  recognizer = active
-  active.onresult = event => {
-    if (recognizer !== active) return
-    for (let i = event.resultIndex; i < event.results.length; i++) {
-      if (event.results[i].isFinal) answerText.value = (answerText.value + event.results[i][0].transcript).slice(0, 2000)
-    }
-    if (answerText.value.length === 2000 && !finishingVoice.value) {
-      ElMessage.info('本题回答已达 2000 字')
-      toggleVoice()
-    }
-  }
-  active.onerror = event => {
-    if (recognizer !== active) return
-    if (event.error === 'aborted' && finishingVoice.value) return
-    if (event.error === 'no-speech') return ElMessage.info('未检测到声音，点击语音回答可继续。')
-    if (event.error === 'audio-capture') return ElMessage.warning('未检测到可用麦克风，请检查系统输入设备。')
-    if (event.error === 'not-allowed') return ElMessage.warning('请在浏览器地址栏允许使用麦克风，再开始回答。')
-    useSystemDictation()
-  }
-  active.onend = () => {
-    if (recognizer !== active) return
-    recognizer = null
-    listening.value = finishingVoice.value = false
+  voiceError.value = ''
+  const tracks = mediaStream?.getAudioTracks().filter(track => track.readyState === 'live')
+  if (!tracks?.length || typeof MediaRecorder === 'undefined') {
+    voiceError.value = '无法录音，请检查麦克风权限和浏览器录音支持。'
+    return
   }
   try {
+    const active = new MediaRecorder(new MediaStream(tracks))
+    const chunks: Blob[] = []
+    active.ondataavailable = event => {
+      if (event.data.size) chunks.push(event.data)
+    }
+    active.onerror = () => {
+      if (recorder !== active) return
+      releaseVoice()
+      voiceError.value = '录音中断，请检查麦克风后重试。'
+    }
+    active.onstop = async () => {
+      if (recorder !== active) return
+      recorder = null
+      clearTimeout(recordingTimeout)
+      listening.value = false
+      finishingVoice.value = true
+      const request = new AbortController()
+      transcription = request
+      try {
+        const text = await transcribeRecording(new Blob(chunks, { type: active.mimeType }), request.signal)
+        if (transcription !== request) return
+        if (text) answerText.value = (answerText.value + text).slice(0, 2000)
+        else voiceError.value = '未识别到语音，请靠近麦克风再试一次。'
+      } catch {
+        if (transcription === request) voiceError.value = '本地语音转写失败，请检查本地识别服务后重试。'
+      } finally {
+        if (transcription === request) {
+          transcription = null
+          finishingVoice.value = false
+        }
+      }
+    }
     active.start()
+    recorder = active
     listening.value = true
+    recordingTimeout = setTimeout(toggleVoice, 60000)
   } catch {
-    useSystemDictation()
+    releaseVoice()
+    voiceError.value = '无法开始录音，请检查麦克风后重试。'
   }
 }
 const currentScore = ref<InterviewRecord | null>(null)
@@ -901,7 +925,7 @@ onBeforeUnmount(() => {
 .score-card.main .score-label { color: rgba(255, 255, 255, 0.85); }
 .feedback-box { margin-top: 16px; padding: 14px 16px; background: #f5f7fa; border-radius: 10px; }
 .feedback-title { font-size: 14px; font-weight: 600; color: #303133; margin-bottom: 8px; }
-.answer-panel textarea { display: block; box-sizing: border-box; width: 100%; margin-top: 8px; padding: 10px; font: inherit; }
+.answer-transcript { white-space: pre-wrap; overflow-wrap: anywhere; }
 .answer-panel .feedback-box { margin: 0; color: #303133; }
 .feedback-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.8; color: #606266; }
 

@@ -56,7 +56,9 @@
       <el-form-item :label="kind === 'weekly' ? '周报正文' : returned ? '打回原因' : '评语'">
         <el-input v-model="content" type="textarea" :rows="4" />
       </el-form-item>
-      <el-form-item v-if="kind === 'weekly'" label="附件（选填，最多 1 MB）"> <input type="file" :key="fileInputKey" @change="chooseAttachment" /></el-form-item>
+      <el-form-item v-if="kind === 'weekly'" label="附件（选填，PDF 或 DOCX，最多 1 MB）">
+        <input type="file" accept=".pdf,.docx" :key="fileInputKey" @change="chooseAttachment" />
+      </el-form-item>
       <el-form-item v-if="kind === 'rating' && partyCode === 'MENTOR'" label="来源依据（必填）">
         <el-input v-model="source" type="textarea" :rows="4" placeholder="填写企业书面评语原文，并注明材料名称和日期" />
       </el-form-item>
@@ -171,7 +173,26 @@ async function save() {
       const form = new FormData()
       form.append('week', String(week.value))
       form.append('content', content.value)
-      if (attachment.value) form.append('attachment', attachment.value)
+      const file = attachment.value
+      if (file) {
+        if (file.size === 0 || file.size > 1024 * 1024 || !/\.(pdf|docx)$/i.test(file.name)) {
+          ElMessage.error('请选择不超过 1 MB 的非空 PDF 或 DOCX 文件')
+          return
+        }
+        if (!globalThis.crypto?.subtle) {
+          ElMessage.error('请通过 HTTPS 或 localhost 上传附件')
+          return
+        }
+        let digest: ArrayBuffer
+        try {
+          digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+        } catch {
+          ElMessage.error('无法读取附件，请重新选择文件')
+          return
+        }
+        form.append('attachment', file)
+        form.append('sha256', Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join(''))
+      }
       await request.post(root + '/weekly', form)
     }
     else if (kind.value === 'review') await request.post(root + '/weekly/' + editingId.value + '/review',

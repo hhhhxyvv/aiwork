@@ -74,7 +74,9 @@ request.interceptors.response.use(
     if (res.code === 404 && response.config.allowMissingSnapshot) return undefined
 
     // 其他业务异常：统一弹窗提醒
-    if (!response.config.silentBusinessError) ElMessage.error(res.message || '请求失败')
+    if (!response.config.silentBusinessError) {
+      ElMessage.error({ message: res.message || '请求失败', grouping: true })
+    }
     return Promise.reject(new Error(res.message || '请求失败'))
   },
   (error) => {
