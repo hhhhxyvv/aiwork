@@ -433,6 +433,7 @@ const stats = ref<DashboardStats>({
 const rateLabel = computed(() => statsReady.value && stats.value.totalGraduates > 0
   ? `${stats.value.employmentRate}%` : '—')
 
+// 用当前看板数据生成 CSV，点击即可下载。
 function exportEmploymentReport() {
   if (currentRole.value !== 'admin' || !hasPermission('stat:dashboard:view') || !statsReady.value) return
   const data = stats.value
@@ -455,6 +456,7 @@ let dashboardClosed = false
 let snapshotRequestId: string | undefined
 let snapshotAcceptedAt = 0
 
+// 提交快照任务，拿到任务 ID 后开始查询状态。
 async function submitSnapshot() {
   if (!hasPermission('stat:dashboard:view') || !hasPermission('stat:snapshot:create')
       || snapshotSubmitting.value || snapshotTask.value?.status === 'QUEUED') return
@@ -472,6 +474,7 @@ async function submitSnapshot() {
   }
 }
 
+// 等待中的任务继续轮询，查询失败时可继续查询。
 async function pollSnapshot() {
   const task = snapshotTask.value
   if (dashboardClosed || task?.status !== 'QUEUED'
@@ -518,6 +521,7 @@ watch([currentRole, () => userSession.revision], ([role], _, onCleanup) => {
     }).catch(() => {})
   }
   if (role === 'admin' && hasPermission('stat:dashboard:view')) {
+    // 院系管理员看板定时刷新，离开页面时停止。
     let refreshTimer: ReturnType<typeof setTimeout> | undefined
     signal.addEventListener('abort', () => clearTimeout(refreshTimer), { once: true })
     const refresh = async () => {

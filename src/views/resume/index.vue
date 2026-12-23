@@ -252,6 +252,7 @@ const inviteInterview = (row: any) => { row.status = 'invited'; ElMessage.succes
 const rejectResume = (row: any) => { row.status = 'rejected'; ElMessage.info(`已标记为不合适并发送感谢信`) }
 
 // ================= 辅导员：班级维度筛选（传字符串 className，不再传数字 classId） =================
+// 下拉选项来自后端已返回的授权学生。
 const classList = computed(() => [...new Set(archiveList.value.map(row => row.className).filter(Boolean))])
 const selectedClassName = ref('')
 interface ArchiveRow {
@@ -265,6 +266,7 @@ interface ArchiveRow {
 const archiveList = ref<ArchiveRow[]>([])
 const archiveLoading = ref(false)
 const archiveFailed = ref(false)
+// 在已加载的学生中按选中班级精确筛选。
 const filteredArchive = computed(() =>
   archiveList.value.filter(a => !selectedClassName.value || a.className === selectedClassName.value)
 )
@@ -274,6 +276,7 @@ onMounted(async () => {
   if (workspaceRole.value === 'student' || !hasPermission('student:list:view')) return
   archiveLoading.value = true
   try {
+    // 分页读取后端已授权的学生，收齐后再交给表格。
     const rows: ArchiveRow[] = []
     for (let pageNum = 1; ; pageNum++) {
       const page = await request.get<unknown, { records: ArchiveRow[]; total: number }>('/resume/counselor/students', {

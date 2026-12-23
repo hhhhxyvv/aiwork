@@ -243,6 +243,7 @@ import {
 const router = useRouter()
 
 // 所有登录方式使用服务器实时授权决定落点。
+// 保存会话并读取最新授权，再进入可访问的页面。
 const finishLogin = async (result: { token: string }) => {
   await acceptLogin(result)
   await router.replace(getLandingPath())
@@ -288,6 +289,7 @@ const rules: FormRules = {
 }
 
 // 获取/刷新图形验证码：GET /auth/captcha → { captchaKey, captchaImg }
+// 获取验证码图片和编号，编号随登录表单提交。
 const fetchCaptcha = async () => {
   try {
     const res = await getCaptcha()
@@ -306,6 +308,7 @@ onMounted(() => {
 })
 
 // 登录处理：调用真实后端 /auth/login 获取有效 JWT
+// 表单校验通过后提交账号、密码和图形验证码。
 const handleLogin = async () => {
   if (!formRef.value) return
   await formRef.value.validate(async (valid) => {
@@ -394,6 +397,7 @@ const buildScanUrl = (ticket: string, backendUrl: string): string => {
 }
 
 /** 生成二维码（首次进入扫码页签、失效后点击刷新都会调用） */
+// 电脑申请扫码票据，生成二维码并启动轮询。
 const createQr = async () => {
   stopQrTasks()
   qrLoading.value = true
@@ -535,6 +539,7 @@ const handleSendCode = async () => {
  * 邮箱验证码登录
  * 成功后按与账号登录完全一致的 key 写入本地会话并跳转
  */
+// 提交邮箱和验证码，成功后复用登录收尾逻辑。
 const handleEmailLogin = async () => {
   if (!emailFormRef.value) return
   await emailFormRef.value.validate(async (valid) => {

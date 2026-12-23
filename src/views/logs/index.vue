@@ -156,6 +156,7 @@ function formatTime(timestamp: string) {
   return new Date(timestamp).toLocaleString('zh-CN', { hour12: false })
 }
 
+// 按分类和条件分页查日志，总览页同时加载概览。
 async function refresh(includeOverview = true) {
   const query = ++latestQuery
   loading.value = true
@@ -209,6 +210,7 @@ function openDetails(row: Entry) {
   drawer.value = true
 }
 
+// 用同一个请求 ID 找出这次请求的相关事件。
 function showRelated(id: string) {
   drawer.value = false
   category.value = ''

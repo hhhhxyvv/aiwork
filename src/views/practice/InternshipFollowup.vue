@@ -103,6 +103,7 @@ const parties = [
   { code: 'SCHOOL', label: '校方评价', score: 'school_score', comment: 'school_comment' }
 ]
 const formatTime = (value?: string | number) => String(value || '').replace('T', ' ').slice(0, 19)
+// 按当前标签页加载获批实习的周报或评价。
 async function load() {
   try {
     rows.value = await request.get<unknown, Row[]>('/internship-followup/' + props.mode)
@@ -113,6 +114,7 @@ async function load() {
 }
 onMounted(load)
 
+// 新建时填写周次，修改时回填原周报。
 function editWeekly(row: Row, report?: Weekly) {
   kind.value = 'weekly'
   attachment.value = undefined
@@ -125,6 +127,7 @@ function editWeekly(row: Row, report?: Weekly) {
   content.value = report?.content || ''
   dialog.value = true
 }
+// 打开批阅弹窗，区分正常评分和打回重写。
 function editReview(row: Row, report: Weekly, sendBack: boolean) {
   kind.value = 'review'
   activeId.value = row.placement.id
@@ -135,6 +138,7 @@ function editReview(row: Row, report: Weekly, sendBack: boolean) {
   content.value = ''
   dialog.value = true
 }
+// 按评价方回填已有分数和评语，企业评价还可填写来源。
 function editRating(row: Row, party: typeof parties[number]) {
   kind.value = 'rating'
   activeId.value = row.placement.id
@@ -169,6 +173,7 @@ async function save() {
   saving.value = true
   const root = '/internship-followup/' + activeId.value
   try {
+    // 按操作类型提交周报、批阅结果或三方评价。
     if (kind.value === 'weekly') {
       const form = new FormData()
       form.append('week', String(week.value))

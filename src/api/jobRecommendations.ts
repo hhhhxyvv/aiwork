@@ -36,6 +36,7 @@ export function getStudentJobs(pageNum: number, keyword?: string, city?: string)
   })
 }
 
+// 用游标继续加载关键词结果，数据库回退时使用页码。
 export function getStudentJobsByCursor(keyword: string, city: string, cursor?: string, fallbackPage?: number) {
   return request.get<unknown, {
     records: StudentJob[]

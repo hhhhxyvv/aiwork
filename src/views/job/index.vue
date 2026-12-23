@@ -225,6 +225,7 @@ const cityOptions = computed(() => [...new Set([
 const searchFilters = ref({ keyword: keyword.value, city: '' })
 let loadSequence = 0
 
+// 应用关键词和城市条件，清掉旧结果及游标，从第一页开始。
 function searchStudentJobs() {
   searchFilters.value = { keyword: keyword.value.trim(), city: city.value?.trim() ?? '' }
   cursorMode.value = null
@@ -247,9 +248,11 @@ async function loadStudentJobs(cursor?: string) {
   jobsFailed.value = false
   failedCursor.value = undefined
   try {
+    // 有关键词就走搜索接口，无关键词就按普通列表分页。
     if (searchFilters.value.keyword) {
       const page = await getStudentJobsByCursor(searchFilters.value.keyword, searchFilters.value.city, cursor,
         cursorMode.value === false ? jobPage.value : undefined)
+      // 忽略迟到的旧请求，避免覆盖最新搜索结果。
       if (sequence !== loadSequence) return
       cursorMode.value = page.cursorMode
       nextCursor.value = page.nextCursor ?? undefined
@@ -295,6 +298,7 @@ const jobStatuses = { 0: '待审核', 1: '招聘中', 2: '已下线' }
 let auditRequest = 0
 let ownRequest = 0
 
+// 分页加载待审核岗位供管理员处理。
 async function loadAuditJobs() {
   if (!canAudit.value) return
   const requestId = ++auditRequest
@@ -343,6 +347,7 @@ watch([canManage, ownPage], ([allowed]) => {
   else hrJobList.value = []
 }, { immediate: true })
 
+// 提交通过或驳回结果，处理成功后刷新列表。
 async function reviewJob(row: ManagedJob, decision: 1 | 2) {
   if (!canAudit.value || auditing.value !== null) return
   auditing.value = row.id
@@ -404,6 +409,7 @@ const jobForm = ref<JobForm>({
   jobTitle: '', industryType: '', city: '', minSalary: 3000, maxSalary: 6000, requirements: '', deadline: ''
 })
 
+// 新建时打开空表单，编辑时回填岗位并记住原 ID。
 function openJobForm(job?: ManagedJob) {
   editingId.value = job?.id ?? null
   jobForm.value = {
@@ -425,6 +431,7 @@ watch(() => route.query.publish, value => {
   void router.replace({ path: route.path, query })
 }, { immediate: true })
 
+// 校验岗位材料后，按有无岗位 ID 选择新建或修改。
 async function submitJobPublish() {
   const id = editingId.value
   if (publishing.value || !hasPermission(id === null ? 'job:post:publish' : 'job:post:edit')) return

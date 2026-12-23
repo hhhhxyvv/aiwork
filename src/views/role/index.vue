@@ -229,6 +229,7 @@ const openAssignDialog = async (role: RoleVO) => {
 }
 
 /** PUT /system/roles/{roleId}/permissions，提交权限编码数组。 */
+// 用本次勾选的权限覆盖角色原有功能授权。
 const handleSave = async () => {
   if (!hasPermission('sys:role:assign')) return
   if (!currentRole.value || !permissionsReady.value || treeLoading.value || saving.value || !treeRef.value) return
@@ -284,6 +285,7 @@ async function handleCreateRole() {
 }
 const dataScopes = [{value:1,label:'明确院系'}, {value:2,label:'明确院系 + 班级'}, {value:3,label:'本人岗位有效投递'}, {value:4,label:'本人'}]
 const scopeSavingId = ref<number|null>(null)
+// 设置角色如何计算范围，例如按院系和班级匹配。
 async function saveRoleScope(role:RoleVO) {
   if (!hasPermission('sys:data-scope:assign')) return
   scopeSavingId.value = role.id
@@ -303,6 +305,7 @@ function goToAccountScopes() {
 }
 const selectedUser = ref<UserVO|null>(null), selectedRoleCodes = ref<string[]>([]), userRolesVisible = ref(false), userSaving = ref(false)
 function openUserRoles(user:UserVO) { selectedUser.value = user; selectedRoleCodes.value = [...user.roleCodes]; userRolesVisible.value = true }
+// 设置账号绑定的角色，项目按一账号一角色使用。
 async function saveUserRoles() {
   if (!hasPermission('sys:role:assign') || !selectedUser.value || userSaving.value) return
   userSaving.value = true
@@ -316,6 +319,7 @@ async function openUserScopes(user:UserVO) {
   try { const result = await getStudentScopes(user.id); if (!Array.isArray(result)) throw new Error('归属列表格式不正确'); if (selectedUser.value?.id === user.id) { userScopes.value = result; userScopesReady.value = true } }
   catch { ElMessage.error('读取归属失败，请关闭后重试') } finally { userScopesLoading.value = false }
 }
+// 保存这个账号具体负责的院系和班级。
 async function saveUserScopes() {
   if (!hasPermission('sys:data-scope:assign') || !selectedUser.value || !userScopesReady.value || userSaving.value) return
   if (userScopes.value.some(s => !s.department.trim())) return ElMessage.warning('每条归属必须填写院系')

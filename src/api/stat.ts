@@ -12,6 +12,7 @@ interface BackendMetricItem {
 const isMetricList = (v: unknown): v is BackendMetricItem[] =>
   Array.isArray(v) && v.length > 0 && typeof (v[0] as BackendMetricItem)?.label === 'string'
 
+// 按样本人数汇总就业率，并把分布指标转换成图表数据。
 const adaptDashboardStats = (raw: Record<string, unknown>): DashboardStats => {
   // ---- 就业率：按学院分组 → 样本数加权平均 ----
   const rates = isMetricList(raw.employmentRate) ? raw.employmentRate : null

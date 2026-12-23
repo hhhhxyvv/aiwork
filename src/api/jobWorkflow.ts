@@ -48,6 +48,7 @@ function newCommandId() {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
 }
 
+// 同一待确认操作复用请求 ID，拿到任务编号后轮询结果。
 async function submitCommand(url: string, method: 'post' | 'put', data: object): Promise<CommandOutcome> {
   const key = JSON.stringify([userSession.userInfo.id, method, url, data])
   const pending = pendingCommands.get(key) ?? { id: newCommandId(), confirmed: false }

@@ -172,6 +172,7 @@ const reviewing = ref(false)
 const maySubmit = computed(() => hasPermission('internship:apply:submit'))
 const form = ref({ companyName: '', jobTitle: '', mentorContact: '', creditCode: '', dates: [] as string[], id: undefined as number | undefined, submissionKey: '' })
 
+// 加载当前账号可见的申请、审批记录和待处理标记。
 async function loadApplications() {
   if (workspaceRole.value === 'hr' || !hasAnyPermission(['internship:apply:view','internship:apply:submit','internship:apply:audit'])) return
   try {
@@ -207,6 +208,7 @@ async function openLinkedApplication() {
 onMounted(() => route.query.internship ? openLinkedApplication() : loadApplications())
 watch(() => route.query.internship, openLinkedApplication)
 
+// 新建时初始化表单，退回重提时回填原申请。
 function openApplication(row?: Row) {
   form.value = { companyName: row?.companyName || '', jobTitle: row?.jobTitle || '',
     mentorContact: row?.mentorContact || '', creditCode: row?.creditCode || '', dates: row ? [row.startDate, row.endDate] : [],
@@ -223,6 +225,7 @@ async function handleApplySubmit() {
   }
   saving.value = true
   try {
+    // 有申请 ID 就更新原申请，否则新建申请。
     await request.post(id ? '/internship-apply/' + id + '/resubmit' : '/internship-apply/submit',
       { ...material, startDate: dates[0], endDate: dates[1] })
     applyDialogVisible.value = false
@@ -233,6 +236,7 @@ async function handleApplySubmit() {
   } finally { saving.value = false }
 }
 
+// 提交审批动作和意见，成功后刷新申请列表。
 async function review(row: Row, action: string, comment?: string) {
   if (reviewing.value) return
   reviewing.value = true

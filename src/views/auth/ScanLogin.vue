@@ -284,6 +284,7 @@ const handlePhoneLogin = async () => {
 /**
  * 确认登录：后端以手机端 Token 中的身份签发电脑端 Token
  */
+// 用手机端已登录的身份确认电脑登录。
 const handleConfirm = async () => {
   if (!ticket.value) {
     pageState.value = 'invalid'
