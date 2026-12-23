@@ -223,6 +223,7 @@
     </div>
 
     <div v-if="currentRole === 'admin'" class="role-section" data-section="department-overview">
+      <el-alert v-if="departmentFailed" type="warning" title="院系统计刷新失败，将自动重试" :closable="false" />
       <el-row :gutter="14" class="metric-row">
         <el-col v-for="metric in departmentMetrics" :key="metric.label" :span="6">
           <el-card shadow="never" class="metric-card">
@@ -234,13 +235,24 @@
       </el-row>
       <el-card shadow="never" class="content-card">
         <template #header>各专业就业率对比</template>
-        <el-empty :image-size="52" description="暂无专业维度数据" />
-        <p class="metric-hint">TODO · 当前统计接口只返回院系汇总，待提供专业就业率后展示横向条形图。</p>
+        <el-table :data="departmentOverview?.majors ?? []" :empty-text="departmentOverview ? '暂无专业数据' : departmentFailed ? '专业数据加载失败' : '正在加载专业数据'">
+          <el-table-column prop="department" label="院系" min-width="130" />
+          <el-table-column prop="major" label="专业" min-width="160" />
+          <el-table-column prop="students" label="学生人数" width="100" />
+          <el-table-column prop="offers" label="收到录用意向" width="120" />
+          <el-table-column label="录用意向率" min-width="155">
+            <template #default="{ row }"><el-progress :percentage="cohortRate(row.offers, row.students)" /></template>
+          </el-table-column>
+        </el-table>
       </el-card>
       <el-card shadow="never" class="content-card">
         <template #header>需要关注的班级与专业</template>
-        <el-empty :image-size="52" description="暂无可展示的班级或专业关注数据" />
-        <p class="metric-hint">TODO · 缺少班级／专业关注统计与原因字段。</p>
+        <el-table :data="departmentOverview?.attention ?? []" :empty-text="departmentOverview ? '暂无需要关注的学生' : departmentFailed ? '关注数据加载失败' : '正在加载关注数据'">
+          <el-table-column prop="department" label="院系" min-width="130" />
+          <el-table-column prop="major" label="专业" min-width="160" />
+          <el-table-column prop="className" label="班级" min-width="140" />
+          <el-table-column prop="students" label="需关注人数" width="115" />
+        </el-table>
       </el-card>
       <!-- 就业数据大屏统计（真实接口 GET /api/stat/dashboard：就业率 / 行业分布 / 薪资聚合） -->
       <el-card v-if="hasPermission('stat:dashboard:view')" shadow="never" class="content-card stats-card">
@@ -311,7 +323,7 @@ import { userSession } from '@/store/user'
 import StudentRecommendations from '@/views/job/StudentRecommendations.vue'
 import type { DashboardStats } from '@/api/types'
 import type { ManagedJob } from '@/api/jobWorkflow'
-import { getCompanyApplicants, getCompanyPostings, getCounselorOverview, reviewCounselorInternship, type CompanyApplicant, type CounselorOverview } from '@/api/workspaceDashboard'
+import { getCompanyApplicants, getCompanyPostings, getCounselorOverview, getDepartmentOverview, reviewCounselorInternship, type CompanyApplicant, type CounselorOverview, type DepartmentOverview } from '@/api/workspaceDashboard'
 import { displayJobTitle, workspaceDisplayName as username, workspaceRole as currentRole } from '@/utils/workspacePresentation'
 import { useRouter } from 'vue-router'
 import { listApplications, type Application } from '@/api/chat'
@@ -403,12 +415,18 @@ const applicantsByJob = computed(() => {
   for (const row of applicants.value ?? []) totals.set(row.jobId, (totals.get(row.jobId) ?? 0) + 1)
   return totals
 })
-const departmentMetrics = computed(() => [
-  { label: '全院就业率', value: rateLabel.value, note: '沿用统计接口的录用意向口径' },
-  { label: '实习中', value: '—', note: 'TODO · 缺少院系实习人数' },
-  { label: '求职中', value: '—', note: 'TODO · 缺少院系求职人数' },
-  { label: '需要关注', value: '—', note: 'TODO · 缺少统一预警聚合' }
-])
+const departmentOverview = ref<DepartmentOverview | null>(null)
+const departmentFailed = ref(false)
+const cohortRate = (offers: number, students: number) => students ? Math.round(10000 * offers / students) / 100 : 0
+const departmentMetrics = computed(() => {
+  const data = departmentOverview.value
+  return [
+    { label: '全院就业率', value: data?.students ? `${cohortRate(data.offers, data.students)}%` : '—', note: '按收到录用意向人数计算' },
+    { label: '实习中', value: data?.interning ?? '—', note: '已获批且在实习期内，尚未收到录用意向' },
+    { label: '求职中', value: data?.seeking ?? '—', note: '尚未收到录用意向，且当前未在实习' },
+    { label: '需要关注', value: data?.needsAttention ?? '—', note: '周报缺交、近期无投递或有查看权限的面试预警' }
+  ]
+})
 
 function openCandidate(applicationId: number, action: 'invite' | 'resume') {
   void router.push({ path: '/chat', query: { applicationId: String(applicationId), action } })
@@ -430,8 +448,6 @@ const stats = ref<DashboardStats>({
   industryDistribution: [],
   salaryDistribution: []
 })
-const rateLabel = computed(() => statsReady.value && stats.value.totalGraduates > 0
-  ? `${stats.value.employmentRate}%` : '—')
 
 // 用当前看板数据生成 CSV，点击即可下载。
 function exportEmploymentReport() {
@@ -509,6 +525,8 @@ watch([currentRole, () => userSession.revision], ([role], _, onCleanup) => {
   statsLastUpdated.value = ''
   statsRefreshFailed.value = false
   counselorOverview.value = null
+  departmentOverview.value = null
+  departmentFailed.value = false
   dashboardSignal = signal
   companyJobs.value = null
   applicants.value = null
@@ -526,16 +544,18 @@ watch([currentRole, () => userSession.revision], ([role], _, onCleanup) => {
     signal.addEventListener('abort', () => clearTimeout(refreshTimer), { once: true })
     const refresh = async () => {
       try {
-        if (document.visibilityState !== 'hidden' || !statsReady.value) {
-          const result = await getDashboardStats(signal)
+        if (document.visibilityState !== 'hidden' || !statsReady.value || !departmentOverview.value) {
+          const [overview, dashboard] = await Promise.allSettled([getDepartmentOverview(signal), getDashboardStats(signal)])
           if (signal.aborted) return
-          stats.value = result
-          statsReady.value = true
-          statsRefreshFailed.value = false
-          statsLastUpdated.value = new Date().toLocaleTimeString('zh-CN')
+          departmentFailed.value = overview.status === 'rejected'
+          if (overview.status === 'fulfilled') departmentOverview.value = overview.value
+          statsRefreshFailed.value = dashboard.status === 'rejected'
+          if (dashboard.status === 'fulfilled') {
+            stats.value = dashboard.value
+            statsReady.value = true
+            statsLastUpdated.value = new Date().toLocaleTimeString('zh-CN')
+          }
         }
-      } catch {
-        if (!signal.aborted) statsRefreshFailed.value = true
       } finally {
         if (!signal.aborted) refreshTimer = setTimeout(refresh, 30_000)
       }

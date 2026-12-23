@@ -109,11 +109,12 @@
         </div>
 
         <el-tree
+          v-if="permissionList.length"
           ref="treeRef"
           :data="permissionGroups"
           node-key="code"
           show-checkbox
-          default-expand-all
+          :default-expanded-keys="expandedPermissionGroups"
           :props="{ label: 'name' }"
         >
           <template #default="{ data }">
@@ -264,15 +265,30 @@ const resetDialogState = () => {
 }
 
 const moduleNames: Record<string,string> = { student:'学生与简历', resume:'候选人简历', job:'岗位与投递', interview:'面试辅导', internship:'实习实践', policy:'就业政策', stat:'统计看板', dept:'院系演示', storage:'存储演示', sys:'权限与数据范围' }
+const advancedDataGroup = 'module:data'
+const supportingModules = new Set(['module:system', 'module:dept', 'module:storage'])
+const collapsedPermissionGroups = new Set(['module:sys', ...supportingModules, advancedDataGroup])
 const permissionGroups = computed(() => {
   const groups = new Map<string, { code:string; name:string; children:PermissionVO[] }>()
   for (const p of permissionList.value) {
     const module = p.code.split(':')[0]
-    if (!groups.has(module)) groups.set(module, {code:'module:' + module, name:moduleNames[module] || module, children:[]})
-    groups.get(module)!.children.push(p.code === 'policy:manage' ? { ...p, name: '就业政策问答' } : p)
+    const code = 'module:' + module
+    if (!groups.has(module)) {
+      groups.set(module, { code, name: code === advancedDataGroup ? '高级数据维护' : moduleNames[module] || module, children: [] })
+    }
+    const name = p.code === 'policy:manage' ? '就业政策问答' : p.name.replace(/\s*[（(]\s*本地演示\s*[）)]/g, '').trim()
+    groups.get(module)!.children.push({ ...p, name })
   }
-  return [...groups.values()]
+  const standard = [...groups.values()].filter(group => group.code !== advancedDataGroup)
+  const advanced = groups.get('data')
+  return [
+    ...standard.filter(group => !supportingModules.has(group.code)),
+    ...standard.filter(group => supportingModules.has(group.code)),
+    ...(advanced ? [advanced] : [])
+  ]
 })
+const expandedPermissionGroups = computed(() => permissionGroups.value
+  .filter(group => !collapsedPermissionGroups.has(group.code)).map(group => group.code))
 const newRole = ref({roleCode:'',roleName:''})
 const creating = ref(false)
 async function handleCreateRole() {

@@ -46,7 +46,7 @@
           <small>{{ item.lastMessage?.content || "开始沟通吧" }}</small>
         </button>
         <details v-if="workspaceRole === 'student' && applications.length">
-          <summary>我的投递 · 继续沟通</summary>
+          <summary>我的投递 · 查看进度</summary>
           <div v-for="app in applications" :key="app.applicationId">
             <button
               class="application"
@@ -58,6 +58,7 @@
                 app.publisherRole === "HR" ? "进入会话" : "暂不支持 HR 聊天"
               }}</small>
             </button>
+            <el-tag size="small" effect="plain" class="application-status">{{ applicationStatusLabel(app.status) }}</el-tag>
             <el-button v-if="canAccessPath('/ai-interview')" link type="primary"
               @click="router.push({ path: '/ai-interview', query: { applicationId: String(app.applicationId) } })">
               模拟面试
@@ -241,6 +242,7 @@ import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { userSession } from "@/store/user";
 import { displayJobTitle, workspaceRole } from "@/utils/workspacePresentation";
+import { applicationStatusLabel } from "@/utils/applicationStatus";
 import { canAccessPath, hasPermission } from "@/utils/permission";
 import request from "@/utils/request";
 import {
@@ -639,19 +641,42 @@ async function downloadResumeAttachment() {
     downloadingResume.value = false;
   }
 }
+let applicationPoll: ReturnType<typeof setInterval> | undefined;
+let refreshingApplications = false;
+async function refreshApplications() {
+  if (stopped || refreshingApplications || workspaceRole.value !== "student" ||
+      document.visibilityState !== "visible") return;
+  const account = userId.value;
+  refreshingApplications = true;
+  try {
+    const rows = await listApplications(true);
+    if (!stopped && userId.value === account) applications.value = rows;
+  } catch {
+    // Keep the last visible status while the connection recovers.
+  } finally {
+    refreshingApplications = false;
+  }
+}
+
 const onScroll = () => {
     void readVisible().catch(() => {});
   },
   onSync = () => void syncMessages(),
   foreground = () => {
-    if (document.visibilityState === "visible") void syncMessages();
+    if (document.visibilityState === "visible") {
+      void syncMessages();
+      void refreshApplications();
+    }
   };
 onMounted(async () => {
   window.addEventListener("chat-sync", onSync);
   document.addEventListener("visibilitychange", foreground);
+  if (workspaceRole.value === "student") {
+    void refreshApplications();
+    applicationPoll = setInterval(() => void refreshApplications(), 5000);
+  }
   await load();
   try {
-    if (workspaceRole.value === "student") applications.value = await listApplications();
     if (workspaceRole.value === "hr" && hasPermission("resume:candidate:view")) {
       const page = (await request.get("/job/hr/applicants", {
         params: { pageSize: 100 },
@@ -686,11 +711,13 @@ watch(
 );
 onBeforeUnmount(() => {
   stopped = true;
+  clearInterval(applicationPoll);
   window.removeEventListener("chat-sync", onSync);
   document.removeEventListener("visibilitychange", foreground);
 });
 </script>
 <style scoped>
+.application-status { margin: 0 0 6px 8px; }
 .chat-page {
   max-width: 1600px;
   margin: auto;

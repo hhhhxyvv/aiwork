@@ -50,8 +50,8 @@ export const openChat = (applicationId: number) =>
   request.post("/chat/conversations/open", {
     applicationId,
   }) as unknown as Promise<Conversation>;
-export const listApplications = () =>
-  request.get("/chat/applications") as unknown as Promise<Application[]>;
+export const listApplications = (silentBusinessError = false) =>
+  request.get<unknown, Application[]>("/chat/applications", { silentBusinessError });
 export const listMessages = (
   id: number,
   params: { afterId?: number; beforeId?: number; limit?: number } = {},

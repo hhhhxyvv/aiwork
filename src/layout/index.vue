@@ -84,6 +84,7 @@
               </el-dropdown-menu>
             </template>
           </el-dropdown>
+          <PersonalProfileDialog v-model="profileOpen" />
         </div>
       </header>
 
@@ -97,6 +98,7 @@
 
 <script setup lang="ts">
 import InternshipInbox from './InternshipInbox.vue'
+import PersonalProfileDialog from './PersonalProfileDialog.vue'
 import { useChatConnection, unreadTotal } from "@/composables/useChatConnection"
 useChatConnection()
 import { ref, computed, provide, readonly, watch } from 'vue'
@@ -126,6 +128,7 @@ import {
 
 const route = useRoute()
 const router = useRouter()
+const profileOpen = ref(false)
 
 // 折叠状态
 const isCollapse = ref(window.matchMedia('(max-width: 760px)').matches)
@@ -191,7 +194,7 @@ const handleCommand = (command: string) => {
     clearSession()
     void router.replace('/login')
   } else if (command === 'profile') {
-    ElMessage.info('个人中心开发中')
+    profileOpen.value = true
   }
 }
 </script>

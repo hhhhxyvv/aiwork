@@ -31,12 +31,14 @@
           </el-dropdown-menu>
         </template>
       </el-dropdown>
+      <PersonalProfileDialog v-model="profileOpen" />
     </div>
   </el-header>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import PersonalProfileDialog from './PersonalProfileDialog.vue'
 import { canAccessPath } from '@/utils/permission'
 import { userSession, clearSession } from '@/store/user'
 import { useRoute, useRouter } from 'vue-router'
@@ -45,6 +47,7 @@ import { UserFilled } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
+const profileOpen = ref(false)
 
 // 从 localStorage 读取用户名
 const username = computed(() => userSession.userInfo.realName || userSession.userInfo.username || userSession.userInfo.name || '用户')
@@ -72,7 +75,7 @@ const handleCommand = async (command: string) => {
     ElMessage.success('已退出登录')
     router.push('/login')
   } else if (command === 'profile') {
-    ElMessage.info('个人中心开发中')
+    profileOpen.value = true
   }
 }
 </script>

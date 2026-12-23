@@ -96,11 +96,33 @@
     </el-tabs>
 
     <!-- 弹窗1：学生申报弹窗 -->
-    <el-dialog v-model="applyDialogVisible" title="发起实习申报" width="520px">
-      <el-form label-width="90px">
-        <el-form-item label="企业名称"><el-input v-model="form.companyName" maxlength="128" /></el-form-item>
-        <el-form-item label="申报岗位"><el-input v-model="form.jobTitle" maxlength="64" /></el-form-item>
-        <el-form-item label="信用代码"><el-input v-model="form.creditCode" maxlength="18" placeholder="企业统一社会信用代码" /></el-form-item>
+    <el-dialog v-model="applyDialogVisible" title="发起实习申报" width="min(560px, 94vw)">
+      <el-form label-width="150px">
+        <el-form-item label="企业名称">
+          <el-select v-model="companyChoice" filterable :loading="companiesLoading"
+                     placeholder="请选择企业或手动填写" style="width: 100%" @change="chooseCompany">
+            <el-option v-for="company in companies" :key="company.id"
+                       :label="company.companyName" :value="company.id" />
+            <el-option label="其他企业（手动填写）" :value="manualCompany" />
+          </el-select>
+          <el-input v-if="companyChoice === manualCompany" v-model.trim="form.companyName"
+                    maxlength="128" placeholder="请输入企业全称" style="margin-top: 8px" />
+        </el-form-item>
+        <el-form-item label="申报岗位">
+          <el-select v-if="selectedCompany" v-model="jobChoice" filterable
+                     placeholder="请选择实习岗位或手动填写" style="width: 100%" @change="chooseJob">
+            <el-option v-for="job in selectedCompany.jobs" :key="job.id" :label="job.title" :value="job.id" />
+            <el-option label="其他岗位（手动填写）" :value="manualJob" />
+          </el-select>
+          <el-input v-if="companyChoice === manualCompany || jobChoice === manualJob"
+                    v-model.trim="form.jobTitle" maxlength="64" placeholder="请输入申报岗位名称"
+                    :style="{ marginTop: selectedCompany ? '8px' : undefined }" />
+          <span v-if="companyChoice === undefined">请先选择企业</span>
+        </el-form-item>
+        <el-form-item label="统一社会信用代码">
+          <el-input v-model.trim="form.creditCode" maxlength="18" :readonly="Boolean(selectedCompany?.creditCode)"
+                    placeholder="请输入 18 位企业统一社会信用代码" />
+        </el-form-item>
         <el-form-item label="企业导师"><el-input v-model="form.mentorContact" maxlength="200" placeholder="姓名及联系方式（选填）" /></el-form-item>
         <el-form-item label="实习周期"><el-date-picker v-model="form.dates" value-format="YYYY-MM-DD" type="daterange" range-separator="至" start-placeholder="开始" end-placeholder="结束" /></el-form-item>
       </el-form>
@@ -114,6 +136,7 @@
       <template v-if="selected">
         <p>申请编号 {{ selected.id }} · {{ selected.company }} · {{ selected.position }}</p>
         <p>{{ selected.duration }}</p>
+        <p>企业统一社会信用代码：{{ selected.creditCode || '未填写' }}</p>
         <p v-if="selected.mentorContact">企业导师：{{ selected.mentorContact }}</p>
         <el-empty v-if="!selected.history.length" description="暂无审批记录" />
         <el-timeline v-else>
@@ -171,6 +194,40 @@ const saving = ref(false)
 const reviewing = ref(false)
 const maySubmit = computed(() => hasPermission('internship:apply:submit'))
 const form = ref({ companyName: '', jobTitle: '', mentorContact: '', creditCode: '', dates: [] as string[], id: undefined as number | undefined, submissionKey: '' })
+type JobOption = { id: number; title: string }
+type CompanyOption = { id: number; companyName: string; creditCode: string | null; jobs: JobOption[] }
+const manualCompany = 'manual'
+const manualJob = 'manual'
+const companies = ref<CompanyOption[]>([])
+const companyChoice = ref<number | typeof manualCompany>()
+const jobChoice = ref<number | typeof manualJob>()
+const companiesLoading = ref(false)
+const selectedCompany = computed(() => companies.value.find(company => company.id === companyChoice.value))
+
+function chooseCompany() {
+  form.value.companyName = selectedCompany.value?.companyName ?? ''
+  form.value.creditCode = selectedCompany.value?.creditCode ?? ''
+  jobChoice.value = undefined
+  form.value.jobTitle = ''
+}
+
+function chooseJob() {
+  form.value.jobTitle = selectedCompany.value?.jobs.find(job => job.id === jobChoice.value)?.title ?? ''
+}
+
+async function loadCompanies() {
+  if (companiesLoading.value) return
+  companiesLoading.value = true
+  try {
+    companies.value = await request.get<unknown, CompanyOption[]>('/internship-apply/companies', {
+      silentBusinessError: true
+    })
+  } catch {
+    // The manual option stays available when the company directory cannot be loaded.
+  } finally {
+    companiesLoading.value = false
+  }
+}
 
 // 加载当前账号可见的申请、审批记录和待处理标记。
 async function loadApplications() {
@@ -213,7 +270,10 @@ function openApplication(row?: Row) {
   form.value = { companyName: row?.companyName || '', jobTitle: row?.jobTitle || '',
     mentorContact: row?.mentorContact || '', creditCode: row?.creditCode || '', dates: row ? [row.startDate, row.endDate] : [],
     id: row?.id, submissionKey: crypto.randomUUID() }
+  companyChoice.value = row ? manualCompany : undefined
+  jobChoice.value = undefined
   applyDialogVisible.value = true
+  void loadCompanies()
 }
 
 async function handleApplySubmit() {
@@ -223,6 +283,12 @@ async function handleApplySubmit() {
     ElMessage.warning('请填写单位、岗位、企业信用代码和实习起止日期')
     return
   }
+  const creditCode = material.creditCode.trim().toUpperCase()
+  if (!/^[0-9A-HJ-NP-RTUW-Y]{18}$/.test(creditCode)) {
+    ElMessage.warning('请输入有效格式的 18 位企业统一社会信用代码')
+    return
+  }
+  material.creditCode = creditCode
   saving.value = true
   try {
     // 有申请 ID 就更新原申请，否则新建申请。

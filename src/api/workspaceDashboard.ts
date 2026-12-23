@@ -26,6 +26,16 @@ export interface CounselorOverview {
   seeking: number
 }
 
+export interface DepartmentOverview {
+  students: number
+  offers: number
+  interning: number
+  seeking: number
+  needsAttention: number
+  majors: { department: string; major: string; students: number; offers: number }[]
+  attention: { department: string; major: string; className: string; students: number }[]
+}
+
 async function readAll<T>(path: string, signal: AbortSignal) {
   const records: T[] = []
   for (let pageNum = 1; ; pageNum++) {
@@ -39,5 +49,7 @@ export const getCompanyPostings = (signal: AbortSignal) => readAll<ManagedJob>('
 export const getCompanyApplicants = (signal: AbortSignal) => readAll<CompanyApplicant>('/job/hr/applicants', signal)
 export const getCounselorOverview = (signal: AbortSignal) =>
   request.get<unknown, CounselorOverview>('/stat/counselor-dashboard', { signal })
+export const getDepartmentOverview = (signal: AbortSignal) =>
+  request.get<unknown, DepartmentOverview>('/stat/department-dashboard', { signal, silentBusinessError: true })
 export const reviewCounselorInternship = (id: number, approve: boolean, comment: string) =>
   request.post('/stat/counselor-dashboard/internships/' + id + '/review', { approve, comment })

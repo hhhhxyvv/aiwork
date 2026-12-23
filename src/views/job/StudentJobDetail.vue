@@ -6,9 +6,13 @@
           {{ job.minSalary }}–{{ job.maxSalary }} <small>元/月</small>
         </p>
         <div class="detail-tags">
+          <el-tag v-if="company?.companyName" type="primary">{{ company.companyName }}</el-tag>
           <el-tag type="info">{{ job.city || '地点待补充' }}</el-tag>
           <el-tag type="info">{{ job.industryType || '行业待补充' }}</el-tag>
         </div>
+        <p v-if="company?.companyName" class="company-credit">
+          企业统一社会信用代码 <span>{{ company.creditCode || '待补充' }}</span>
+        </p>
       </div>
       <section class="detail-description">
         <h3>岗位要求</h3>
@@ -29,7 +33,7 @@
               <progress :value="part.score" :max="part.max"></progress>
               <span>{{ Number(part.score.toFixed(1)) }} / {{ part.max }}</span>
             </div>
-            <p>{{ match.summary }}</p>
+            <p>{{ matchOverview }}</p>
           </template>
           <template v-else>
             <p><strong>暂无法评估</strong> · {{ match.summary }}</p>
@@ -39,12 +43,9 @@
           </template>
           <div v-for="group in matchGroups" :key="group.title" class="match-group">
             <h4>{{ group.title }}</h4>
-            <ul v-if="group.items.length">
-              <li v-for="(item, index) in group.items" :key="index">
-                岗位要求 {{ item.condition }}{{ item.bonus ? '（加分项）' : '' }}，{{ item.evidence.startsWith('档案') || item.evidence.includes('暂未体现') ? '' : '简历证据：' }}{{ item.evidence }}
-              </li>
+            <ul>
+              <li v-for="(item, index) in group.items" :key="index">{{ describeMatchFact(item) }}</li>
             </ul>
-            <p v-else>暂无</p>
           </div>
         </template>
       </section>
@@ -75,6 +76,8 @@ const router = useRouter()
 const emit = defineEmits<{ applied: [] }>()
 const job = ref<StudentJob>()
 const visible = ref(false)
+type JobCompany = { companyName: string | null; creditCode: string | null }
+const company = ref<JobCompany>()
 const applying = ref(false)
 const processing = ref(false)
 let disposed = false
@@ -96,11 +99,52 @@ const isStudent = computed(() => workspaceRole.value === 'student')
 const match = ref<JobMatch>()
 const matchLoading = ref(false)
 const matchError = ref('')
-const matchGroups = computed(() => [
-  { title: '符合条件', items: match.value?.matched ?? [] },
-  { title: '明确差距', items: match.value?.gaps ?? [] },
-  { title: '待核实（简历暂未体现）', items: match.value?.pending ?? [] }
-])
+const matchDetails = computed(() => {
+  const result = match.value
+  const major = result?.breakdown.find(part => part.label === '专业')
+  const partialMajor = result?.matched.find(item => item.evidence.startsWith('档案专业：'))
+  const partial = major && partialMajor && major.score > 0 && major.score < major.max
+    ? [{ ...partialMajor, evidence: `${partialMajor.evidence}，专业得 ${major.score} / ${major.max} 分` }]
+    : []
+  const requiredSkillsWithoutEvidence = (result?.pending ?? []).filter(item =>
+    !item.bonus && item.evidence === `简历暂未体现 ${item.condition} 经验`
+  )
+  return {
+    matched: (result?.matched ?? []).filter(item => !partial.length || item !== partialMajor),
+    partial,
+    gaps: result?.gaps ?? [],
+    unscoredSkills: requiredSkillsWithoutEvidence.map(item => result?.status === 'DONE'
+      ? { ...item, evidence: `${item.evidence}，该技能本次未得分` }
+      : item),
+    pending: (result?.pending ?? []).filter(item => !requiredSkillsWithoutEvidence.includes(item))
+  }
+})
+const matchGroups = computed(() => {
+  const { matched, partial, gaps, unscoredSkills, pending } = matchDetails.value
+  return [
+    { title: '符合条件', items: matched },
+    { title: '部分匹配', items: partial },
+    { title: '明确差距', items: gaps },
+    { title: match.value?.status === 'DONE' ? '技能未得分（缺少简历证据）' : '技能待核实（缺少简历证据）', items: unscoredSkills },
+    { title: '其他待核实条件', items: pending }
+  ].filter(group => group.items.length > 0)
+})
+const matchOverview = computed(() => {
+  const { matched, partial, gaps, unscoredSkills, pending } = matchDetails.value
+  return [
+    matched.length && `符合 ${matched.length} 项`,
+    partial.length && `部分匹配 ${partial.length} 项`,
+    gaps.length && `明确差距 ${gaps.length} 项`,
+    unscoredSkills.length && `${unscoredSkills.length} 项必需技能缺少简历证据，本次未得分`,
+    pending.length && `其他待核实 ${pending.length} 项`
+  ].filter(Boolean).join('，') + '。'
+})
+function describeMatchFact(item: MatchFact) {
+  const evidence = item.evidence.startsWith('档案') || item.evidence.includes('暂未体现')
+    ? item.evidence
+    : `简历证据：${item.evidence}`
+  return `岗位要求 ${item.condition}${item.bonus ? '（加分项）' : ''}，${evidence}`
+}
 let matchRequest: AbortController | undefined
 let matchTimer: ReturnType<typeof setTimeout> | undefined
 function stopMatch() {
@@ -145,6 +189,20 @@ function openResume() {
   void router.push('/resume')
 }
 watch(visible, value => { if (!value) stopMatch() })
+watch([visible, () => job.value?.id], async ([open, jobId], _, onCleanup) => {
+  company.value = undefined
+  if (!open || jobId == null) return
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  try {
+    const data = await request.get<unknown, JobCompany>(`/job/${jobId}/company`, {
+      signal: controller.signal, silentBusinessError: true
+    })
+    if (!controller.signal.aborted) company.value = data
+  } catch {
+    // The job details remain available while company information is unavailable.
+  }
+})
 
 onUnmounted(() => {
   stopMatch()
@@ -224,6 +282,8 @@ defineExpose({ open })
 .detail-pay { margin: 0 0 10px; font-size: 24px; font-weight: 700; color: var(--el-color-primary); }
 .detail-pay small { font-size: 14px; font-weight: 500; }
 .detail-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.company-credit { margin: 10px 0 0; color: var(--el-text-color-secondary); }
+.company-credit span { margin-inline-start: 6px; overflow-wrap: anywhere; }
 .detail-description { margin-top: 24px; }
 .detail-description h3 { margin: 0 0 10px; font-size: 17px; color: var(--el-text-color-primary); }
 .requirements { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }
